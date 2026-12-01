@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    The ingress controller now accepts request headers up to 16 KiB. With
+    ``HTTP/2`` disabled, browsers send all cookies in a single header, which
+    could exceed the previous 8 KiB limit and cause single sign-on logins to
+    fail with ``400 Request Header or Cookie Too Large``.
