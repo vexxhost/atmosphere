@@ -45,6 +45,12 @@ The default sets ``controller.config.use-http2`` to ``"false"``. Inventory
 overrides in ``ingress_nginx_helm_values`` must keep this setting disabled
 until the ingress controller includes fixes for these vulnerabilities.
 
+With HTTP/1.1, browsers send all cookies in a single ``Cookie`` header, which
+can exceed the default 8 KiB per-header limit for services that use large
+session cookies, such as single sign-on. The default sets
+``controller.config.large-client-header-buffers`` to ``"4 16k"`` to allow
+request headers up to 16 KiB.
+
 ***********************
 TLS Version and Ciphers
 ***********************
