@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import pytest
+from ansible.errors import AnsibleFilterError
 from ansible_collections.vexxhost.atmosphere.plugins.filter.storage import (
     FilterModule,
     StorageConfig,
@@ -1046,6 +1047,16 @@ class TestStorageToGlanceHelmValues:
 
 
 class TestStorageToServiceImageDiskFormat:
+    @pytest.fixture
+    def cinder_storage(self):
+        return {
+            **DEFAULT_STORAGE,
+            "images": {
+                "default": "cinder_store",
+                "backends": {"cinder_store": {"type": "cinder"}},
+            },
+        }
+
     def test_defaults_to_qcow2_for_rbd_images(self):
         assert storage_to_service_image_disk_format(DEFAULT_STORAGE) == "qcow2"
 
@@ -1053,15 +1064,47 @@ class TestStorageToServiceImageDiskFormat:
         storage = {**DEFAULT_STORAGE, "images": None}
         assert storage_to_service_image_disk_format(storage) == "qcow2"
 
-    def test_uses_raw_when_cinder_is_the_default_image_backend(self):
-        storage = {
-            **DEFAULT_STORAGE,
-            "images": {
-                "default": "cinder_store",
-                "backends": {"cinder_store": {"type": "cinder"}},
-            },
-        }
-        assert storage_to_service_image_disk_format(storage) == "raw"
+    @pytest.mark.parametrize("disk_formats", [None, "raw", "raw,qcow2"])
+    def test_uses_raw_when_cinder_is_the_default_image_backend(
+        self, cinder_storage, disk_formats
+    ):
+        assert (
+            storage_to_service_image_disk_format(cinder_storage, disk_formats) == "raw"
+        )
+
+    def test_does_not_fall_back_to_qcow2_with_cinder(self, cinder_storage):
+        with pytest.raises(
+            AnsibleFilterError, match="manila_image_url and manila_image_disk_format"
+        ):
+            storage_to_service_image_disk_format(cinder_storage, "qcow2")
+
+    @pytest.mark.parametrize(
+        ("disk_formats", "expected"),
+        [
+            ("raw,iso,aki,ari", "raw"),
+            ("raw, qcow2 ,iso", "qcow2"),
+            (["raw", "iso"], "raw"),
+            ({"type": "csv", "values": ["raw", "qcow2"]}, "qcow2"),
+            ({"type": "csv", "values": ["raw"]}, "raw"),
+        ],
+    )
+    def test_respects_the_configured_glance_allowlist(self, disk_formats, expected):
+        assert (
+            storage_to_service_image_disk_format(DEFAULT_STORAGE, disk_formats)
+            == expected
+        )
+
+    @pytest.mark.parametrize("disk_formats", ["iso", "", []])
+    def test_rejects_an_allowlist_without_a_compatible_default(self, disk_formats):
+        with pytest.raises(
+            AnsibleFilterError, match="manila_image_url and manila_image_disk_format"
+        ):
+            storage_to_service_image_disk_format(DEFAULT_STORAGE, disk_formats)
+
+    @pytest.mark.parametrize("disk_formats", [42, ["raw", False], {"type": "csv"}])
+    def test_rejects_invalid_allowlist_shapes(self, disk_formats):
+        with pytest.raises(AnsibleFilterError, match="Glance disk_formats must be"):
+            storage_to_service_image_disk_format(DEFAULT_STORAGE, disk_formats)
 
     def test_uses_raw_when_cinder_default_masks_inherited_rbd_backend(self):
         storage = {

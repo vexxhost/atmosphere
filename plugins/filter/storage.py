@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal, Union
 from uuid import UUID
 
+from ansible.errors import AnsibleFilterError
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing_extensions import Self
 
@@ -793,19 +794,48 @@ def storage_to_glance_helm_values(raw: Any) -> HelmValues:
     return result
 
 
-def storage_to_service_image_disk_format(raw: Any) -> str:
-    """Choose a service-image disk format compatible with the Glance store."""
+def _glance_disk_formats(disk_formats: Any) -> set[str]:
+    """Normalize the Glance chart's disk format option."""
 
+    if disk_formats is None:
+        return {"qcow2", "raw"}
+    if isinstance(disk_formats, str):
+        disk_formats = disk_formats.split(",")
+    elif isinstance(disk_formats, dict) and disk_formats.get("type") == "csv":
+        disk_formats = disk_formats.get("values")
+    if not isinstance(disk_formats, list) or not all(
+        isinstance(fmt, str) for fmt in disk_formats
+    ):
+        raise AnsibleFilterError(
+            "Glance disk_formats must be a comma-separated string, a YAML "
+            "list of strings, or a type: csv mapping with a values list."
+        )
+    return {fmt.strip() for fmt in disk_formats if fmt.strip()}
+
+
+def storage_to_service_image_disk_format(raw: Any, disk_formats: Any = None) -> str:
+    """Choose a service-image disk format allowed by Glance and its store."""
+
+    allowed_formats = _glance_disk_formats(disk_formats)
     storage = _parse(raw)
     images = storage.images
-    if images is None:
-        return "qcow2"
+    default_backend = images.backends.get(images.default) if images else None
+    candidates = (
+        ("raw",)
+        if isinstance(default_backend, ImageBackendCinder)
+        else ("qcow2", "raw")
+    )
+    for fmt in candidates:
+        if fmt in allowed_formats:
+            return fmt
 
-    default_backend = images.backends.get(images.default)
-    if isinstance(default_backend, ImageBackendCinder):
-        return "raw"
-
-    return "qcow2"
+    required = " or ".join(candidates)
+    raise AnsibleFilterError(
+        f"Glance disk_formats must allow {required} for the default Manila "
+        "service image. Allow a compatible format or set manila_image_url and "
+        "manila_image_disk_format explicitly to an image and format supported "
+        "by Glance and its default backend."
+    )
 
 
 def storage_to_nova_helm_values(raw: Any) -> HelmValues:

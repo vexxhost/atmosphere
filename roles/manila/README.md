@@ -9,7 +9,11 @@ It accepts a Go duration string such as `10m0s` and defaults to `5m0s`.
 manila_helm_timeout: 10m0s
 ```
 
-When the default Glance image backend is Cinder, Atmosphere converts and
-uploads the Manila service image as `raw`. Other image backends keep the
-`qcow2` default. Set `manila_image_disk_format` only when a custom Glance
-configuration requires a different target format.
+With a Cinder-backed Glance store, the Manila service image defaults to
+`raw` if Glance allows it. Other stores prefer `qcow2` and fall back to `raw`
+if Glance excludes `qcow2`. The upload role converts the source image when
+necessary.
+
+If Glance allows no compatible default, Manila stops before uploading the
+image. Allow a compatible default format or set `manila_image_url` and
+`manila_image_disk_format` explicitly to a compatible image and format.
