@@ -42,7 +42,16 @@ manila_flavor_extra_specs: {}
 manila_image_name: manila-service-image
 manila_image_url: https://github.com/vexxhost/manila-service-images/releases/download/2026.05-3/manila-service-image.qcow2
 manila_image_container_format: bare
-manila_image_disk_format: qcow2
+
+# Target format for the service image. Fall back to raw when Glance excludes qcow2.
+#
+# manila_image_disk_format: raw
+manila_image_disk_format: >-
+  {%- set formats = glance_helm_values.conf.glance.image_format.disk_formats
+    | default('qcow2', true) -%}
+  {%- set formats = formats['values'] if formats is mapping and formats.type == 'csv' else formats -%}
+  {%- set formats = formats.split(',') if formats is string else formats -%}
+  {{ 'qcow2' if 'qcow2' in (formats | map('trim')) else 'raw' }}
 
 # Service instance authentication
 manila_ssh_key: "{{ undef('You must provide a private SSH key using manila_ssh_key') }}"
