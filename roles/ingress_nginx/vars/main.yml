@@ -23,6 +23,8 @@ _ingress_nginx_helm_values:
       proxy-buffer-size: 16k
       # Disable HTTP/2 to mitigate CVE-2026-123007 and CVE-2026-123633.
       use-http2: "false"
+      # Allow larger request headers, such as combined cookies over HTTP/1.1.
+      large-client-header-buffers: "4 16k"
       worker-shutdown-timeout: 5s
       annotations-risk-level: Critical
     allowSnippetAnnotations: true
