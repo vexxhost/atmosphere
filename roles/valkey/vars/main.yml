@@ -2,54 +2,54 @@
 # SPDX-License-Identifier: Apache-2.0
 
 _valkey_helm_values:
-  global:
-    security:
-      # NOTE(rlin): This allows us to use our own container repo for valkey.
-      allowInsecureImages: true
   image:
     registry: "{{ atmosphere_images['valkey'] | vexxhost.kubernetes.docker_image('domain') }}"
     repository: "{{ atmosphere_images['valkey'] | vexxhost.kubernetes.docker_image('path') }}"
     tag: "{{ atmosphere_images['valkey'] | vexxhost.kubernetes.docker_image('tag') }}"
+  nodeSelector:
+    openstack-control-plane: enabled
   auth:
-    # NOTE(mnaser): We are using TLS client instead of password based authentication,
-    #               this provides both encryption and authentication.
+    # NOTE(mnaser): We are using TLS client certificates instead of password auth
+    #               for Valkey data connections, providing encryption and auth.
     enabled: false
-    sentinel: false
+  extraConfig: |
+    tls-protocols "TLSv1.3"
   replica:
-    nodeSelector:
-      openstack-control-plane: enabled
-    podAntiAffinityPreset: hard
-    resources:
-      requests:
-        cpu: 500m
-        memory: 512Mi
-      limits:
-        cpu: 1000m
-        memory: 1024Mi
+    enabled: true
+    replicas: "{{ 2 if (valkey_helm_values.replica.replicaCount | default(3) | int) < 2 else (valkey_helm_values.replica.replicaCount | default(3) | int) }}"
   sentinel:
     enabled: true
-    image:
-      registry: "{{ atmosphere_images['valkey_sentinel'] | vexxhost.kubernetes.docker_image('domain') }}"
-      repository: "{{ atmosphere_images['valkey_sentinel'] | vexxhost.kubernetes.docker_image('path') }}"
-      tag: "{{ atmosphere_images['valkey_sentinel'] | vexxhost.kubernetes.docker_image('tag') }}"
-    primarySet: atmosphere
+    replicas: "{{ 1 if (valkey_helm_values.replica.replicaCount | default(3) | int) < 2 else 3 }}"
+    quorum: "{{ 1 if (valkey_helm_values.replica.replicaCount | default(3) | int) < 2 else 2 }}"
+    masterSet: atmosphere
+    existingSecret: "{{ valkey_helm_release_name }}-sentinel-auth"
+    passwordKey: sentinel
+    extraConfig: |
+      tls-protocols "TLSv1.3"
+    nodeSelector:
+      openstack-control-plane: enabled
+  persistence:
+    enabled: true
+    size: 8Gi
   tls:
     enabled: true
     existingSecret: "{{ valkey_server_certificate_secret_name }}"
-    certFilename: tls.crt
-    certKeyFilename: tls.key
-    certCAFilename: ca.crt
+    serverPublicKey: tls.crt
+    serverKey: tls.key
+    caPublicKey: ca.crt
+    requireClientCertificate: true
   metrics:
     enabled: true
-    image:
-      registry: "{{ atmosphere_images['redis_exporter'] | vexxhost.kubernetes.docker_image('domain') }}"
-      repository: "{{ atmosphere_images['redis_exporter'] | vexxhost.kubernetes.docker_image('path') }}"
-      tag: "{{ atmosphere_images['redis_exporter'] | vexxhost.kubernetes.docker_image('tag') }}"
-  primary:
-    resources:
-      requests:
-        cpu: 500m
-        memory: 512Mi
-      limits:
-        cpu: 1000m
-        memory: 1024Mi
+    exporter:
+      tlsServerName: "{{ valkey_helm_release_name }}.{{ valkey_helm_release_namespace }}.svc.cluster.local"
+      image:
+        registry: "{{ atmosphere_images['redis_exporter'] | vexxhost.kubernetes.docker_image('domain') }}"
+        repository: "{{ atmosphere_images['redis_exporter'] | vexxhost.kubernetes.docker_image('path') }}"
+        tag: "{{ atmosphere_images['redis_exporter'] | vexxhost.kubernetes.docker_image('tag') }}"
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
