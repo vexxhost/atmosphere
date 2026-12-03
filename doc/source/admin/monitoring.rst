@@ -206,6 +206,47 @@ Prometheus as the data source. You can find more examples of how to do
 this in the Grafana Helm chart `Import Dashboards <https://github.com/grafana/helm-charts/tree/main/charts/grafana#import-dashboards>`_
 documentation.
 
+Loki alert rules
+================
+
+Atmosphere deploys Loki with a default alerting ruleset (``loki-alerting-rules``)
+stored in the ``loki-alerting-rules`` ConfigMap managed by the Loki Helm
+release. To add custom Loki alerting or recording rules without overwriting the
+built-in rules, define them as structured YAML under ``loki_alert_rules`` in
+your inventory:
+
+.. code-block:: yaml
+
+  loki_alert_rules:
+    custom-rules:
+      groups:
+        - name: custom-loki-rules
+          rules:
+            - alert: ExampleAlert
+              expr: 'count_over_time({app="example"} |= "error" [5m]) > 0'
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: !unsafe "Errors detected on {{ $labels.pod }}: {{ $value }}"
+
+Each top-level key in ``loki_alert_rules`` becomes a ``<key>.yaml`` file inside
+``ConfigMap/loki-alerting-rules`` (keys already ending in ``.yaml`` or ``.yml``
+keep their extension).
+
+- **Go template expressions:** Wrap annotations or LogQL expressions containing
+  Go template syntax (``{{ ... }}``) in ``!unsafe`` or
+  ``{% raw %}...{% endraw %}`` so Ansible does not try to evaluate them. The
+  role automatically escapes them for Helm's ``extraObjects`` template pass.
+- **Overriding or disabling defaults:** Set ``loki-alerting-rules`` (or
+  ``loki-alerting-rules.yaml``) in ``loki_alert_rules`` to a custom ruleset to
+  replace the built-in rules, or to ``null`` to omit them.
+- **Migrating from extraObjects:** Do not combine ``loki_alert_rules`` with
+  ``loki_helm_values.extraObjects``, since ``extraObjects`` replaces the entire
+  list of extra Helm manifests. If you previously overrode
+  ``loki_helm_values.extraObjects`` to add alert rules, remove that override
+  when migrating to ``loki_alert_rules``.
+
 ************
 Viewing data
 ************
