@@ -18,10 +18,11 @@ set -ex
 
 # See: https://bugs.launchpad.net/neutron/+bug/2028442
 mkdir -p /tmp/pod-shared
+{{- $ovn_transport := ternary "ssl" "tcp" .Values.tls.enabled -}}
 tee > /tmp/pod-shared/ovn.ini << EOF
 [ovn]
-ovn_nb_connection=tcp:$OVN_OVSDB_NB_SERVICE_HOST:$OVN_OVSDB_NB_SERVICE_PORT_OVSDB
-ovn_sb_connection=tcp:$OVN_OVSDB_SB_SERVICE_HOST:$OVN_OVSDB_SB_SERVICE_PORT_OVSDB
+ovn_nb_connection={{ $ovn_transport }}:$OVN_OVSDB_NB_SERVICE_HOST:$OVN_OVSDB_NB_SERVICE_PORT_OVSDB
+ovn_sb_connection={{ $ovn_transport }}:$OVN_OVSDB_SB_SERVICE_HOST:$OVN_OVSDB_SB_SERVICE_PORT_OVSDB
 EOF
 
 {{- if or (empty .Values.conf.ovn_bgp_agent.DEFAULT.bgp_router_id) (empty .Values.conf.ovn_bgp_agent.frr_k8s.node_name) }}
