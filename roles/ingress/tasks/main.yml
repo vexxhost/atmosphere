@@ -14,6 +14,76 @@
 
 - name: Create Ingress {{ ingress_name }}
   run_once: true
+  when: atmosphere_ingress_backend | default('envoy-gateway') == 'ingress-nginx'
   kubernetes.core.k8s:
     state: present
     template: ingress.yml.j2
+
+- name: Create Envoy Gateway route and TLS listener for {{ ingress_name }}
+  run_once: true
+  when: atmosphere_ingress_backend | default('envoy-gateway') == 'envoy-gateway'
+  vars:
+    _merged_annotations: "{{ ingress_default_annotations | combine(ingress_annotations, recursive=True) }}"
+    _gateway_cert_secret_name: "{{ ingress_secret_name | default(ingress_service_name ~ '-certs') }}"
+    _gateway_listener_name: "{{ (ingress_namespace | default('default')) ~ '-' ~ ingress_name }}"
+  block:
+    - name: Create TLS Certificate in Envoy Gateway namespace
+      when: not (ingress_use_default_tls_certificate | bool)
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: cert-manager.io/v1
+          kind: Certificate
+          metadata:
+            name: "{{ _gateway_cert_secret_name }}"
+            namespace: "{{ atmosphere_ingress_gateway_namespace }}"
+          spec:
+            commonName: "{{ ingress_host }}"
+            dnsNames:
+              - "{{ ingress_host }}"
+            secretName: "{{ _gateway_cert_secret_name }}"
+            issuerRef:
+              kind: ClusterIssuer
+              name: "{{ _merged_annotations['cert-manager.io/cluster-issuer'] | default(atmosphere_ingress_cluster_issuer) }}"
+
+    - name: Fetch existing Atmosphere Gateway listeners
+      kubernetes.core.k8s_info:
+        api_version: gateway.networking.k8s.io/v1
+        kind: Gateway
+        name: "{{ atmosphere_ingress_gateway_name }}"
+        namespace: "{{ atmosphere_ingress_gateway_namespace }}"
+      register: _atmosphere_gw
+
+    - name: Register HTTPS listener on Atmosphere Gateway for {{ ingress_host }}
+      vars:
+        _existing_listeners: "{{ _atmosphere_gw.resources[0].spec.listeners | rejectattr('name', 'equalto', _gateway_listener_name) | list }}"
+        _new_listener:
+          name: "{{ _gateway_listener_name }}"
+          hostname: "{{ ingress_host }}"
+          protocol: HTTPS
+          port: 443
+          allowedRoutes:
+            namespaces:
+              from: All
+          tls:
+            mode: Terminate
+            certificateRefs:
+              - group: ""
+                kind: Secret
+                name: "{{ _gateway_cert_secret_name }}"
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: Gateway
+          metadata:
+            name: "{{ atmosphere_ingress_gateway_name }}"
+            namespace: "{{ atmosphere_ingress_gateway_namespace }}"
+          spec:
+            gatewayClassName: "{{ ingress_class_name }}"
+            listeners: "{{ _existing_listeners + [_new_listener] }}"
+
+    - name: Create HTTPRoute and Envoy policies for {{ ingress_name }}
+      kubernetes.core.k8s:
+        state: present
+        template: gateway-route.yml.j2

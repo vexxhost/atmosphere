@@ -24,7 +24,13 @@
       tags:
         - cluster-issuer
 
+    - role: envoy_gateway
+      when: atmosphere_ingress_backend | default('envoy-gateway') == 'envoy-gateway'
+      tags:
+        - envoy-gateway
+
     - role: ingress_nginx
+      when: atmosphere_ingress_backend | default('envoy-gateway') == 'ingress-nginx'
       tags:
         - ingress-nginx
 
