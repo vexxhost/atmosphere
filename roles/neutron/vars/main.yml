@@ -25,6 +25,8 @@ __neutron_helm_values:
     replicas:
       server: 3
       rpc_server: 3
+      periodic_worker: 1
+      ovn_maintenance_worker: 1
   conf:
     neutron:
       DEFAULT:
@@ -90,6 +92,7 @@ __neutron_helm_values:
       service_providers:
         service_provider: TAAS:TAAS:neutron_taas.services.taas.service_drivers.taas_rpc.TaasRpcDriver:default
   manifests:
+    deployment_periodic_worker: true
     ingress_server: false
     service_ingress_server: false
 
@@ -146,6 +149,7 @@ __neutron_ovn_helm_values:
     daemonset_ovn_metadata_agent: true
     daemonset_ovn_vpn_agent: true
     daemonset_ovs_agent: false
+    deployment_ovn_maintenance_worker: true
 
 # NOTE: The ``address_pair``, ``port_update``, ``port_delete`` and ``quarantine``
 #       checks are provided by ``neutron-policy-server``, which is installed in
