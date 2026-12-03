@@ -81,6 +81,10 @@ jobs:
               tests/unit/plugins/filter/test_loki.py \
               tests/unit/plugins/filter/test_resolve_images.py \
               tests/unit/plugins/lookup/test_release_manifest.py
+          uv run --no-project --python 3.12 \
+            --with 'ansible-core==2.16.14' --with pytest --with pytest-ansible --with pyyaml \
+            python -m pytest \
+              tests/unit/plugins/filter/test_loki.py
 
   build:
     runs-on: ubuntu-latest

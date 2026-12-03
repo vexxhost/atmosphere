@@ -20,8 +20,11 @@ loki_helm_release_namespace: monitoring
 loki_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
 loki_helm_values: {}
 
-# Additional Loki alerting rules merged alongside the default ruleset inside
-# the loki-alerting-rules ConfigMap managed by the Loki Helm release.
+# Additional Loki alerting rules merged alongside the default ruleset
+# (`loki-alerting-rules`) inside the loki-alerting-rules ConfigMap managed by
+# the Loki Helm release. Set a ruleset key to `null` to omit it, wrap Go
+# template expressions in annotations with `!unsafe` or `{% raw %}`, and do not
+# combine this with `loki_helm_values.extraObjects`.
 #
 # loki_alert_rules:
 #   custom-rules:

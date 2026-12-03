@@ -114,4 +114,4 @@ _loki_helm_values:
         name: loki-alerting-rules
         labels:
           loki_rule: "atmosphere"
-      data: "{{ _loki_default_alert_rules | combine(loki_alert_rules) | vexxhost.atmosphere.loki_alert_rules_to_configmap_data }}"
+      data: "{{ _loki_default_alert_rules | vexxhost.atmosphere.loki_alert_rules_to_configmap_data(overrides=loki_alert_rules) }}"

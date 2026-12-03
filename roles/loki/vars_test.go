@@ -2,6 +2,7 @@ package loki
 
 import (
 	_ "embed"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 	"helm.sh/helm/v3/pkg/engine"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	k8syaml "sigs.k8s.io/yaml"
+	k8syaml "k8s.io/apimachinery/pkg/util/yaml"
 )
 
 var (
@@ -38,12 +39,12 @@ type Vars struct {
 }
 
 func TestMain(m *testing.M) {
-	t := &testing.T{}
-	err := yaml.UnmarshalWithOptions(varsFile, &vars)
-	require.NoError(t, err)
+	if err := yaml.UnmarshalWithOptions(varsFile, &vars); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to unmarshal roles/loki/vars/main.yml: %v\n", err)
+		os.Exit(1)
+	}
 
-	code := m.Run()
-	os.Exit(code)
+	os.Exit(m.Run())
 }
 
 func TestDefaultAlertRulesStructure(t *testing.T) {
@@ -54,10 +55,60 @@ func TestDefaultAlertRulesStructure(t *testing.T) {
 	assert.Equal(t, "NovaCellNotResponding", ruleset.Groups[0].Rules[0]["alert"])
 }
 
+func cloneMap(t *testing.T, src map[string]any) map[string]any {
+	t.Helper()
+	raw, err := yaml.Marshal(src)
+	require.NoError(t, err)
+	var dst map[string]any
+	require.NoError(t, yaml.Unmarshal(raw, &dst))
+	return dst
+}
+
+func replaceImagePlaceholders(v any) any {
+	switch val := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(val))
+		for k, item := range val {
+			out[k] = replaceImagePlaceholders(item)
+		}
+		return out
+	case []any:
+		out := make([]any, len(val))
+		for i, item := range val {
+			out[i] = replaceImagePlaceholders(item)
+		}
+		return out
+	case string:
+		if strings.Contains(val, "atmosphere_images") {
+			return "example"
+		}
+		return val
+	default:
+		return v
+	}
+}
+
 func TestLokiChartRendersCombinedAlertRulesConfigMap(t *testing.T) {
 	chart, err := loader.Load("../../charts/loki")
 	require.NoError(t, err)
 
+	vals := replaceImagePlaceholders(cloneMap(t, vars.HelmValues)).(map[string]any)
+
+	// Verify roles/loki/vars/main.yml wires extraObjects[0] through the filter plugin
+	extraObjects, ok := vals["extraObjects"].([]any)
+	require.True(t, ok, "expected _loki_helm_values.extraObjects to be a list")
+	require.Len(t, extraObjects, 1)
+
+	cmObj, ok := extraObjects[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "ConfigMap", cmObj["kind"])
+	dataExpr, ok := cmObj["data"].(string)
+	require.True(t, ok, "expected extraObjects[0].data to be an Ansible template expression")
+	assert.Contains(t, dataExpr, "_loki_default_alert_rules")
+	assert.Contains(t, dataExpr, "loki_alert_rules_to_configmap_data")
+	assert.Contains(t, dataExpr, "overrides=loki_alert_rules")
+
+	// Substitute the filter output for extraObjects[0].data and render the real chart
 	defaultYAML, err := yaml.Marshal(vars.DefaultAlertRules["loki-alerting-rules"])
 	require.NoError(t, err)
 
@@ -65,72 +116,16 @@ func TestLokiChartRendersCombinedAlertRulesConfigMap(t *testing.T) {
   - name: custom-rules
     rules:
       - alert: CustomPodError
-        expr: 'count_over_time({app="nova"} |= "ERROR" [5m]) > 0'
+        expr: 'count_over_time({app="nova"} |= "ERROR" | line_format "{{.msg}}" [5m]) > 0'
         labels:
           severity: warning
         annotations:
           summary: "Errors on {{ $labels.pod }}: {{ $value }}"
 `, "{{", "{{ `{{` }}")
 
-	vals := map[string]any{
-		"deploymentMode": "SingleBinary",
-		"loki": map[string]any{
-			"auth_enabled": false,
-			"commonConfig": map[string]any{"replication_factor": 1},
-			"storage":      map[string]any{"type": "filesystem"},
-			"schemaConfig": map[string]any{
-				"configs": []any{
-					map[string]any{
-						"from":         "2024-04-01",
-						"store":        "tsdb",
-						"object_store": "filesystem",
-						"schema":       "v13",
-						"index": map[string]any{
-							"prefix": "index_",
-							"period": "24h",
-						},
-					},
-				},
-			},
-		},
-		"singleBinary": map[string]any{
-			"replicas": 1,
-			"extraVolumeMounts": []any{
-				map[string]any{
-					"name":      "rules",
-					"mountPath": "/var/loki/rulestorage/fake",
-				},
-			},
-			"extraVolumes": []any{
-				map[string]any{
-					"name": "rules",
-					"configMap": map[string]any{
-						"name": "loki-alerting-rules",
-					},
-				},
-			},
-		},
-		"write":      map[string]any{"replicas": 0},
-		"read":       map[string]any{"replicas": 0},
-		"backend":    map[string]any{"replicas": 0},
-		"lokiCanary": map[string]any{"enabled": false},
-		"test":       map[string]any{"enabled": false},
-		"extraObjects": []any{
-			map[string]any{
-				"apiVersion": "v1",
-				"kind":       "ConfigMap",
-				"metadata": map[string]any{
-					"name": "loki-alerting-rules",
-					"labels": map[string]any{
-						"loki_rule": "atmosphere",
-					},
-				},
-				"data": map[string]any{
-					"loki-alerting-rules.yaml": string(defaultYAML),
-					"custom-rules.yaml":        customRuleYAML,
-				},
-			},
-		},
+	cmObj["data"] = map[string]any{
+		"loki-alerting-rules.yaml": string(defaultYAML),
+		"custom-rules.yaml":        customRuleYAML,
 	}
 
 	renderVals, err := chartutil.ToRenderValues(
@@ -161,6 +156,11 @@ func TestLokiChartRendersCombinedAlertRulesConfigMap(t *testing.T) {
 	var customParsed Ruleset
 	require.NoError(t, yaml.Unmarshal([]byte(cm.Data["custom-rules.yaml"]), &customParsed))
 	assert.Equal(t, "CustomPodError", customParsed.Groups[0].Rules[0]["alert"])
+	assert.Equal(
+		t,
+		`count_over_time({app="nova"} |= "ERROR" | line_format "{{.msg}}" [5m]) > 0`,
+		customParsed.Groups[0].Rules[0]["expr"],
+	)
 	annotations, ok := customParsed.Groups[0].Rules[0]["annotations"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "Errors on {{ $labels.pod }}: {{ $value }}", annotations["summary"])
@@ -169,6 +169,7 @@ func TestLokiChartRendersCombinedAlertRulesConfigMap(t *testing.T) {
 	require.True(t, ok, "expected single-binary statefulset to be rendered")
 	var sts appsv1.StatefulSet
 	require.NoError(t, k8syaml.Unmarshal([]byte(stsManifest), &sts))
+
 	var foundMount bool
 	for _, vm := range sts.Spec.Template.Spec.Containers[0].VolumeMounts {
 		if vm.Name == "rules" && vm.MountPath == "/var/loki/rulestorage/fake" {
@@ -176,4 +177,12 @@ func TestLokiChartRendersCombinedAlertRulesConfigMap(t *testing.T) {
 		}
 	}
 	assert.True(t, foundMount, "expected Loki singleBinary container to mount rules ConfigMap")
+
+	var foundVolume bool
+	for _, vol := range sts.Spec.Template.Spec.Volumes {
+		if vol.Name == "rules" && vol.ConfigMap != nil && vol.ConfigMap.Name == "loki-alerting-rules" {
+			foundVolume = true
+		}
+	}
+	assert.True(t, foundVolume, "expected Loki singleBinary pod to reference loki-alerting-rules ConfigMap")
 }
