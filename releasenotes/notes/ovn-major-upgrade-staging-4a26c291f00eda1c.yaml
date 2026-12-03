@@ -1,0 +1,10 @@
+---
+upgrade:
+  - |
+    The OVN role now runs database preflight checks and performs a two-stage
+    rolling upgrade when moving across major OVN release series. Before
+    upgrading, it verifies that no ``localnet`` logical switch port has a
+    ``tag`` without ``tag_request`` and that no Southbound encapsulation entry
+    uses the removed ``stt`` type. It then rolls out ``ovn-controller`` across
+    all nodes before upgrading ``ovn-ovsdb-nb``, ``ovn-ovsdb-sb``, and
+    ``ovn-northd``.

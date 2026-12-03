@@ -21,3 +21,15 @@ ovn_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf')
 ovn_helm_values: {}
 
 ovn_network_logging_parser_enabled: true
+
+# Number of polling attempts when waiting for the ovn-controller DaemonSet
+# rollout to finish during a major OVN version upgrade.
+#
+# ovn_controller_rollout_retries: 180
+ovn_controller_rollout_retries: 180
+
+# Delay in seconds between polling attempts when waiting for the
+# ovn-controller DaemonSet rollout to finish during a major OVN version upgrade.
+#
+# ovn_controller_rollout_delay: 10
+ovn_controller_rollout_delay: 10
