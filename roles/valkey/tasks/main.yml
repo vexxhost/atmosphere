@@ -24,9 +24,7 @@
             group: cert-manager.io
             kind: ClusterIssuer
             name: self-signed
-          privateKey:
-            algorithm: RSA
-            size: 2048
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
           renewBefore: 720h0m0s
           secretName: "{{ valkey_ca_certificate_secret_name }}"
 
@@ -58,9 +56,7 @@
             group: cert-manager.io
             kind: Issuer
             name: "{{ valkey_issuer_name }}"
-          privateKey:
-            algorithm: RSA
-            size: 2048
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
           renewBefore: 720h0m0s
           secretName: "{{ valkey_server_certificate_secret_name }}"
 
