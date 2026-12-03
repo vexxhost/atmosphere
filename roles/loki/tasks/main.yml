@@ -12,6 +12,18 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 
+- name: Ensure loki_alert_rules is not combined with loki_helm_values.extraObjects
+  run_once: true
+  ansible.builtin.assert:
+    that:
+      - loki_helm_values.extraObjects is not defined
+    fail_msg: >-
+      loki_alert_rules cannot be used while loki_helm_values.extraObjects is
+      defined because extraObjects replaces the loki-alerting-rules ConfigMap.
+      Remove the alert rules override from loki_helm_values.extraObjects and
+      define custom rules in loki_alert_rules instead.
+  when: (loki_alert_rules | default({})) | length > 0
+
 - name: Deploy Helm chart
   run_once: true
   kubernetes.core.helm:
