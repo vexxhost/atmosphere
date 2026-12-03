@@ -42,7 +42,7 @@ _magnum_helm_values:
         max_pool_size: 5
         pool_timeout: 30
       drivers:
-        verify_ca: false
+        verify_ca: true
       glance_client:
         endpoint_type: internalURL
         region_name: "{{ openstack_helm_endpoints_glance_region_name }}"
@@ -54,13 +54,11 @@ _magnum_helm_values:
         user_domain_name: service
         username: "magnum-{{ openstack_helm_endpoints_magnum_region_name }}"
         password: "{{ openstack_helm_endpoints_magnum_keystone_password }}"
-        # NOTE(mnaser): Magnum does not allow changing the interface to internal
-        #               so we workaround with this for now.
-        insecure: true
+        cafile: /etc/ssl/certs/ca-certificates.crt
+        insecure: false
       keystone_authtoken:
-        # NOTE(mnaser): Magnum does not allow changing the interface to internal
-        #               so we workaround with this for now.
-        insecure: true
+        cafile: /etc/ssl/certs/ca-certificates.crt
+        insecure: false
       magnum_client:
         region_name: "{{ openstack_helm_endpoints_magnum_region_name }}"
       manila_client:
