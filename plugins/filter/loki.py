@@ -10,12 +10,24 @@ from collections.abc import Mapping
 
 import yaml
 from ansible.errors import AnsibleFilterError
-from ansible.utils.unsafe_proxy import wrap_var
 
 try:
     from ansible.parsing.vault import EncryptedString as _EncryptedString
 except ImportError:
     _EncryptedString = ()
+
+try:
+    # Present on ansible-core >= 2.19 (Data Tagging), where plain str values
+    # returned by filters are untrusted by default and unsafe_proxy is slated
+    # for deprecation.
+    from ansible.template import trust_as_template as _trust_as_template  # noqa: F401
+except ImportError:
+    from ansible.utils.unsafe_proxy import wrap_var as _mark_untrusted
+else:
+
+    def _mark_untrusted(value):
+        return value
+
 
 DOCUMENTATION = """
   name: loki_alert_rules_to_configmap_data
@@ -250,7 +262,7 @@ def loki_alert_rules_to_configmap_data(rulesets, overrides=None, escape_helm_tpl
             width=4096,
         )
         if escape_helm_tpl:
-            rendered = wrap_var(rendered.replace("{{", "{{ `{{` }}"))
+            rendered = _mark_untrusted(rendered.replace("{{", "{{ `{{` }}"))
         data[filename] = rendered
 
     return data

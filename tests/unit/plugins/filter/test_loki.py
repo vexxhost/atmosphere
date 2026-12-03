@@ -10,7 +10,6 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.parsing.vault import VaultLib, VaultSecret
 from ansible.parsing.yaml.objects import AnsibleMapping, AnsibleSequence, AnsibleUnicode
 from ansible.template import Templar
-from ansible.utils.unsafe_proxy import wrap_var
 from ansible_collections.vexxhost.atmosphere.plugins.filter.loki import (
     FilterModule,
     loki_alert_rules_to_configmap_data,
@@ -24,8 +23,14 @@ except ImportError:
 try:
     from ansible.template import trust_as_template
 except ImportError:
+    from ansible.utils.unsafe_proxy import wrap_var
 
     def trust_as_template(value):
+        return value
+
+else:
+
+    def wrap_var(value):
         return value
 
 
