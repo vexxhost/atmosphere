@@ -1,0 +1,10 @@
+---
+fixes:
+  - The Nova ``2025.2`` image has been updated to include the upstream
+    stale-VIF unplug fix (Gerrit change 988390, Launchpad bug 2151837),
+    which keeps the cached VIF entry until host-side unplug completes so
+    OVS/OVN ports are not left behind when port deallocation races with
+    VIF unplug.
+  - The updated Nova ``2025.2`` image also includes the libvirt LVM block
+    live migration fix that pre-creates destination logical volumes before
+    live migration.
