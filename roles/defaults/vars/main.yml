@@ -16,7 +16,7 @@ atmosphere_release: main
 ceph_version: 18.2.7
 
 _atmosphere_images:
-  alertmanager: "{{ atmosphere_image_prefix }}quay.io/prometheus/alertmanager:v0.27.0"
+  alertmanager: "{{ atmosphere_image_prefix }}quay.io/prometheus/alertmanager:v0.35.1"
   barbican_api: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/barbican:2026.1@sha256:0c90f29712cb12348cb88d0daed2509e06ac8b55c6217a9a7d4b570573ac9676"
   barbican_db_sync: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/barbican:2026.1@sha256:0c90f29712cb12348cb88d0daed2509e06ac8b55c6217a9a7d4b570573ac9676"
   bootstrap: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/heat:2026.1@sha256:7d5bab4abcd30bcd4e226de1ff2adf112f671b8e9ca81c80f377777ecef8a44c"
@@ -65,7 +65,7 @@ _atmosphere_images:
   glance_registry: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/glance:2026.1@sha256:1ec377a45f9312e2bc937522c3515ccad5753cef69d3e511d0ff3a0b21a4aa71"
   glance_storage_init: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/glance:2026.1@sha256:1ec377a45f9312e2bc937522c3515ccad5753cef69d3e511d0ff3a0b21a4aa71"
   grafana_sidecar: "{{ atmosphere_image_prefix }}quay.io/kiwigrid/k8s-sidecar:1.26.1"
-  grafana: "{{ atmosphere_image_prefix }}docker.io/grafana/grafana:11.0.0"
+  grafana: "{{ atmosphere_image_prefix }}docker.io/grafana/grafana:13.3.2"
   goldpinger: "{{ atmosphere_image_prefix }}docker.io/bloomberg/goldpinger:3.10.1"
   frr: "{{ atmosphere_image_prefix }}quay.io/frrouting/frr:9.1.0"
   frr_k8s: "{{ atmosphere_image_prefix }}quay.io/metallb/frr-k8s:v0.0.17"
@@ -111,7 +111,7 @@ _atmosphere_images:
   ironic_console: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/ironic-console:latest@sha256:2ce034fbdda1d63b8d8027421c32b5785ff950137976845b9f52fa8447754b7a"
   ironic_db_sync: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/ironic:2026.1@sha256:cae0470e00f214377cb8d558f2811aff3cff21f0036baf19462ccd7249d5a26f"
   ironic_manage_cleaning_network: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/heat:2026.1@sha256:7d5bab4abcd30bcd4e226de1ff2adf112f671b8e9ca81c80f377777ecef8a44c"
-  ironic_pxe_http: "{{ atmosphere_image_prefix }}docker.io/library/nginx:1.25"
+  ironic_pxe_http: "{{ atmosphere_image_prefix }}docker.io/library/nginx:1.28.3-trixie"
   ironic_pxe_init: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/ironic:2026.1@sha256:cae0470e00f214377cb8d558f2811aff3cff21f0036baf19462ccd7249d5a26f"
   ironic_pxe: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/ironic:2026.1@sha256:cae0470e00f214377cb8d558f2811aff3cff21f0036baf19462ccd7249d5a26f"
   ironic_novncproxy: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/ironic:2026.1@sha256:cae0470e00f214377cb8d558f2811aff3cff21f0036baf19462ccd7249d5a26f"
@@ -145,8 +145,8 @@ _atmosphere_images:
   libvirt_exporter: "{{ atmosphere_image_prefix }}ghcr.io/inovex/prometheus-libvirt-exporter:2.2.0"
   local_path_provisioner_helper: "{{ atmosphere_image_prefix }}ghcr.io/containerd/busybox:1.36"
   local_path_provisioner: "{{ atmosphere_image_prefix }}docker.io/rancher/local-path-provisioner:v0.0.24"
-  loki_gateway: "{{ atmosphere_image_prefix }}docker.io/nginxinc/nginx-unprivileged:1.24-alpine"
-  loki: "{{ atmosphere_image_prefix }}docker.io/grafana/loki:3.0.0"
+  loki_gateway: "{{ atmosphere_image_prefix }}docker.io/nginxinc/nginx-unprivileged:1.28.2-trixie"
+  loki: "{{ atmosphere_image_prefix }}docker.io/grafana/loki:3.7.11"
   magnum_api: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/magnum:2026.1@sha256:b2e405d883638b6ee19f922ec5bad5ccae024fb3a057216f6e2ee28192062dcf"
   magnum_cluster_api_proxy: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/magnum:2026.1@sha256:b2e405d883638b6ee19f922ec5bad5ccae024fb3a057216f6e2ee28192062dcf"
   magnum_conductor: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/magnum:2026.1@sha256:b2e405d883638b6ee19f922ec5bad5ccae024fb3a057216f6e2ee28192062dcf"
@@ -198,7 +198,7 @@ _atmosphere_images:
   nova_spiceproxy_assets: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/nova:2026.1@sha256:b18b004f911c96724bf4b480c729649eb7f58473a31781210cd5fce379418a9d"
   nova_spiceproxy: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/nova:2026.1@sha256:b18b004f911c96724bf4b480c729649eb7f58473a31781210cd5fce379418a9d"
   nova_storage_init: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/heat:2026.1@sha256:7d5bab4abcd30bcd4e226de1ff2adf112f671b8e9ca81c80f377777ecef8a44c"
-  oauth2_proxy: "{{ atmosphere_image_prefix }}quay.io/oauth2-proxy/oauth2-proxy:v7.6.0"
+  oauth2_proxy: "{{ atmosphere_image_prefix }}quay.io/oauth2-proxy/oauth2-proxy:v7.15.6"
   octavia_api: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/octavia:2026.1@sha256:752cb33d04339b86d8201009a975020b05fe1fe848e5c057ea327a8104c214ab"
   octavia_db_sync: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/octavia:2026.1@sha256:752cb33d04339b86d8201009a975020b05fe1fe848e5c057ea327a8104c214ab"
   octavia_health_manager_init: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/heat:2026.1@sha256:7d5bab4abcd30bcd4e226de1ff2adf112f671b8e9ca81c80f377777ecef8a44c"
@@ -224,18 +224,18 @@ _atmosphere_images:
   placement_db_sync: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/placement:2026.1@sha256:943d70257623eae70f4fd8a14cb47eeea1c87812cc5fb53298f30f1b44f88b57"
   placement: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/placement:2026.1@sha256:943d70257623eae70f4fd8a14cb47eeea1c87812cc5fb53298f30f1b44f88b57"
   pod_tls_sidecar: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/pod-tls-sidecar:v1.0.0@sha256:7a030f8b86c1503006e7d82312a3c8e98769c3b8e3a2e834aee3c60df184161a"
-  prometheus_config_reloader: "{{ atmosphere_image_prefix }}quay.io/prometheus-operator/prometheus-config-reloader:v0.73.0"
+  prometheus_config_reloader: "{{ atmosphere_image_prefix }}quay.io/prometheus-operator/prometheus-config-reloader:v0.95.2"
   prometheus_ipmi_exporter: "{{ atmosphere_image_prefix }}quay.io/prometheuscommunity/ipmi-exporter:v1.10.1@sha256:0662cadaf268b6718f0f66429047cb23566ab3e4c175f25eaf588416a7b035e8"
-  prometheus_memcached_exporter: "{{ atmosphere_image_prefix }}quay.io/prometheus/memcached-exporter:v0.14.3"
-  prometheus_mysqld_exporter: "{{ atmosphere_image_prefix }}quay.io/prometheus/mysqld-exporter:v0.17.0"
-  prometheus_node_exporter: "{{ atmosphere_image_prefix }}quay.io/prometheus/node-exporter:v1.8.1"
+  prometheus_memcached_exporter: "{{ atmosphere_image_prefix }}quay.io/prometheus/memcached-exporter:v0.18.0"
+  prometheus_mysqld_exporter: "{{ atmosphere_image_prefix }}quay.io/prometheus/mysqld-exporter:v0.21.0"
+  prometheus_node_exporter: "{{ atmosphere_image_prefix }}quay.io/prometheus/node-exporter:v1.13.1"
   prometheus_smartctl_exporter: "{{ atmosphere_image_prefix }}packages.vexxhost.com/smartctl-exporter:0.14.0-1"
   prometheus_openstack_database_exporter: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/openstack-database-exporter:v1.3.0@sha256:824cc39601bb07197bb97f8238a014444ad9f11d36aba711c6d076c909763f6e"
   prometheus_openstack_exporter: "{{ atmosphere_image_prefix }}ghcr.io/openstack-exporter/openstack-exporter:1.7.0"
   prometheus_operator_kube_webhook_certgen: "{{ atmosphere_image_prefix }}registry.k8s.io/ingress-nginx/kube-webhook-certgen:v20221220-controller-v1.5.1-58-g787ea74b6"
-  prometheus_operator: "{{ atmosphere_image_prefix }}quay.io/prometheus-operator/prometheus-operator:v0.74.0"
-  prometheus_pushgateway: "{{ atmosphere_image_prefix }}docker.io/prom/pushgateway:v1.8.0"
-  prometheus: "{{ atmosphere_image_prefix }}quay.io/prometheus/prometheus:v2.51.2"
+  prometheus_operator: "{{ atmosphere_image_prefix }}quay.io/prometheus-operator/prometheus-operator:v0.95.2"
+  prometheus_pushgateway: "{{ atmosphere_image_prefix }}docker.io/prom/pushgateway:v1.11.4"
+  prometheus: "{{ atmosphere_image_prefix }}quay.io/prometheus/prometheus:v3.16.0"
   # NOTE: The rabbit-init job of the vendored helm-toolkit only supports the
   #       rabbitmqadmin v1 command line, which the RabbitMQ images replaced
   #       with v2 after 4.1.4. It talks to the management HTTP API, so it
@@ -254,7 +254,7 @@ _atmosphere_images:
   tempest_run_tests: "{{ atmosphere_image_prefix }}ghcr.io/vexxhost/tempest:master@sha256:40f56ab84e095dd691964118128dcdbd5c273f1ce3b9f783752ea468b30b9e08"
   valkey: "{{ atmosphere_image_prefix }}docker.io/valkey/valkey:9.2.1-trixie"
   valkey_sentinel: "{{ atmosphere_image_prefix }}docker.io/valkey/valkey:9.2.1-trixie"
-  vector: "{{ atmosphere_image_prefix }}docker.io/timberio/vector:0.38.0-debian"
+  vector: "{{ atmosphere_image_prefix }}docker.io/timberio/vector:0.63.0-debian"
 
 # NOTE: Images come from the release manifest when one is configured, or from
 #       the list above. The mirror rules and image prefix are applied next,
