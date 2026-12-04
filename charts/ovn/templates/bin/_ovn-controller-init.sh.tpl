@@ -78,8 +78,9 @@ fi
 {{- $sb_svc := (tuple $sb_svc_name "internal" . | include "helm-toolkit.endpoints.hostname_fqdn_endpoint_lookup") -}}
 {{- $sb_port := (tuple "ovn-ovsdb-sb" "internal" "ovsdb" . | include "helm-toolkit.endpoints.endpoint_port_lookup") -}}
 {{- $sb_service_list := list -}}
+{{- $sb_transport := ternary "ssl" "tcp" .Values.tls.enabled -}}
 {{- range $i := until (.Values.pod.replicas.ovn_ovsdb_sb | int) -}}
-  {{- $sb_service_list = printf "tcp:%s-%d.%s:%s" $sb_svc_name $i $sb_svc $sb_port | append $sb_service_list -}}
+  {{- $sb_service_list = printf "%s:%s-%d.%s:%s" $sb_transport $sb_svc_name $i $sb_svc $sb_port | append $sb_service_list -}}
 {{- end }}
 
 ovs-vsctl set open . external-ids:ovn-remote="{{ include "helm-toolkit.utils.joinListWithComma" $sb_service_list }}"

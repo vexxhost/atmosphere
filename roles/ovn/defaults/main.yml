@@ -21,3 +21,7 @@ ovn_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf')
 ovn_helm_values: {}
 
 ovn_network_logging_parser_enabled: true
+
+# Enable mTLS (pssl:/ssl:) between OVN OVSDB NB/SB, ovn-northd, ovn-controller,
+# ovn-bgp-agent, and Neutron using Debian 13 OpenSSL 3.5 (X25519MLKEM768).
+ovn_tls_enabled: true

@@ -1,0 +1,16 @@
+diff --git a/neutron/templates/bin/_neutron-ovn-init.sh.tpl b/neutron/templates/bin/_neutron-ovn-init.sh.tpl
+index b8a0a78..9033eed 100644
+--- a/neutron/templates/bin/_neutron-ovn-init.sh.tpl
++++ b/neutron/templates/bin/_neutron-ovn-init.sh.tpl
+@@ -18,8 +18,9 @@ set -ex
+ 
+ # See: https://bugs.launchpad.net/neutron/+bug/2028442
+ mkdir -p /tmp/pod-shared
++{{- $ovn_transport := ternary "ssl" "tcp" (not (empty (.Values.conf.neutron.ovn.ovn_nb_ca_cert | default ""))) }}
+ tee > /tmp/pod-shared/ovn.ini << EOF
+ [ovn]
+-ovn_nb_connection=tcp:$OVN_OVSDB_NB_SERVICE_HOST:$OVN_OVSDB_NB_SERVICE_PORT_OVSDB
+-ovn_sb_connection=tcp:$OVN_OVSDB_SB_SERVICE_HOST:$OVN_OVSDB_SB_SERVICE_PORT_OVSDB
++ovn_nb_connection={{ $ovn_transport }}:$OVN_OVSDB_NB_SERVICE_HOST:$OVN_OVSDB_NB_SERVICE_PORT_OVSDB
++ovn_sb_connection={{ $ovn_transport }}:$OVN_OVSDB_SB_SERVICE_HOST:$OVN_OVSDB_SB_SERVICE_PORT_OVSDB
+ EOF

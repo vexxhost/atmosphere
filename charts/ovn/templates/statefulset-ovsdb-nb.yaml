@@ -92,7 +92,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
             - name: OVN_SSL_ENABLE
-              value: "no"
+              value: {{ ternary "yes" "no" .Values.tls.enabled | quote }}
             - name: ENABLE_IPSEC
               value: "false"
             - name: OVN_NB_RAFT_ELECTION_TIMER
@@ -110,6 +110,11 @@ spec:
               mountPath: /etc/ovn
             - name: var-log-ovn
               mountPath: /var/log/ovn
+{{- if .Values.tls.enabled }}
+            - name: ovn-cert
+              mountPath: /ovn-cert
+              readOnly: true
+{{- end }}
       volumes:
         - name: run-openvswitch
           hostPath:
@@ -117,6 +122,18 @@ spec:
             type: DirectoryOrCreate
         - name: var-log-ovn
           emptyDir: {}
+{{- if .Values.tls.enabled }}
+        - name: ovn-cert
+          secret:
+            secretName: {{ .Values.tls.nb_secret }}
+            items:
+              - key: ca.crt
+                path: ca-cert.pem
+              - key: tls.key
+                path: ovnnb-privkey.pem
+              - key: tls.crt
+                path: ovnnb-cert.pem
+{{- end }}
 {{- if not .Values.volume.ovn_ovsdb_nb.enabled }}
         - name: data
           emptyDir: {}
