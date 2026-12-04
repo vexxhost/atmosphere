@@ -1,12 +1,12 @@
 diff --git a/ovn/templates/bin/_ovn-bgp-agent-init.sh.tpl b/ovn/templates/bin/_ovn-bgp-agent-init.sh.tpl
-index bdf767e..de5f456 100644
+index bdf767e..57f9f78 100644
 --- a/ovn/templates/bin/_ovn-bgp-agent-init.sh.tpl
 +++ b/ovn/templates/bin/_ovn-bgp-agent-init.sh.tpl
 @@ -18,10 +18,11 @@ set -ex
  
  # See: https://bugs.launchpad.net/neutron/+bug/2028442
  mkdir -p /tmp/pod-shared
-+{{- $ovn_transport := ternary "ssl" "tcp" .Values.tls.enabled -}}
++{{- $ovn_transport := ternary "ssl" "tcp" .Values.tls.enabled }}
  tee > /tmp/pod-shared/ovn.ini << EOF
  [ovn]
 -ovn_nb_connection=tcp:$OVN_OVSDB_NB_SERVICE_HOST:$OVN_OVSDB_NB_SERVICE_PORT_OVSDB

@@ -18,7 +18,7 @@ set -ex
 
 # See: https://bugs.launchpad.net/neutron/+bug/2028442
 mkdir -p /tmp/pod-shared
-{{- $ovn_transport := ternary "ssl" "tcp" (not (empty (.Values.conf.neutron.ovn.ovn_nb_ca_cert | default ""))) -}}
+{{- $ovn_transport := ternary "ssl" "tcp" (not (empty (.Values.conf.neutron.ovn.ovn_nb_ca_cert | default ""))) }}
 tee > /tmp/pod-shared/ovn.ini << EOF
 [ovn]
 ovn_nb_connection={{ $ovn_transport }}:$OVN_OVSDB_NB_SERVICE_HOST:$OVN_OVSDB_NB_SERVICE_PORT_OVSDB
