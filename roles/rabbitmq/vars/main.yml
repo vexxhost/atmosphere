@@ -44,7 +44,16 @@ _rabbitmq_spec:
   service:
     type: ClusterIP
   terminationGracePeriodSeconds: 15
-  tls: {}
+  tls: >-
+    {{
+      {
+        'secretName': 'rabbitmq-' ~ rabbitmq_cluster_name ~ '-tls',
+        'caSecretName': 'rabbitmq-' ~ rabbitmq_cluster_name ~ '-ca',
+        'disableNonTLSListeners': rabbitmq_tls_disable_non_tls_listeners | bool,
+      }
+      if rabbitmq_tls_enabled | bool
+      else {}
+    }}
 
 # NOTE: RabbitMQ only supports rolling upgrades between specific release
 #       series (https://www.rabbitmq.com/docs/upgrade). Each key is a target

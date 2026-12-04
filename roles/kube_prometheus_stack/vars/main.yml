@@ -252,11 +252,17 @@ _kube_prometheus_stack_helm_values:
         auth_url: "{{ kube_prometheus_stack_keycloak_server_url }}/realms/{{ kube_prometheus_stack_keycloak_realm }}/protocol/openid-connect/auth"
         token_url: "{{ kube_prometheus_stack_keycloak_server_url }}/realms/{{ kube_prometheus_stack_keycloak_realm }}/protocol/openid-connect/token"
         api_url: "{{ kube_prometheus_stack_keycloak_server_url }}/realms/{{ kube_prometheus_stack_keycloak_realm }}/protocol/openid-connect/userinfo"
-        tls_skip_verify_insecure: true
+        tls_skip_verify_insecure: false
         # yamllint disable-line rule:line-length
         role_attribute_path: "contains(resource_access.grafana.roles[*], 'admin') && 'Admin' || contains(resource_access.grafana.roles[*], 'editor') && 'Editor' || contains(resource_access.grafana.roles[*], 'viewer') && 'Viewer'"
         role_attribute_strict: true
         skip_org_role_sync: false
+    extraHostPathMounts:
+      - name: ca-certificates
+        mountPath: /etc/ssl/certs/ca-certificates.crt
+        hostPath: "{{ defaults_ca_certificates_path }}"
+        readOnly: true
+        hostPathType: File
     image:
       registry: "{{ atmosphere_images['grafana'] | vexxhost.kubernetes.docker_image('domain') }}"
       repository: "{{ atmosphere_images['grafana'] | vexxhost.kubernetes.docker_image('path') }}"

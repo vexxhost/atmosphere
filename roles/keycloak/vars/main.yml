@@ -38,7 +38,7 @@ _keycloak_helm_values:
     - name: KC_DB
       value: mysql
     - name: KC_DB_URL
-      value: "jdbc:mysql://{{ openstack_helm_endpoints.oslo_db.hosts.default }}.openstack:3306/{{ keycloak_database_name }}"
+      value: "jdbc:mysql://{{ openstack_helm_endpoints.oslo_db.hosts.default }}.openstack:3306/{{ keycloak_database_name }}?sslMode=REQUIRED&enabledTLSProtocols=TLSv1.3"
     - name: KC_DB_USERNAME
       value: "{{ keycloak_database_username }}"
     - name: KC_DB_PASSWORD
