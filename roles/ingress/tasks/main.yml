@@ -56,7 +56,8 @@
 
     - name: Register HTTPS listener on Atmosphere Gateway for {{ ingress_host }}
       vars:
-        _existing_listeners: "{{ _atmosphere_gw.resources[0].spec.listeners | rejectattr('name', 'equalto', _gateway_listener_name) | list }}"
+        _existing_listeners: "{{ _atmosphere_gw.resources[0].spec.listeners }}"
+        _listeners_by_name: "{{ dict(_existing_listeners | map(attribute='name') | zip(_existing_listeners)) }}"
         _new_listener:
           name: "{{ _gateway_listener_name }}"
           hostname: "{{ ingress_host }}"
@@ -81,7 +82,15 @@
             namespace: "{{ atmosphere_ingress_gateway_namespace }}"
           spec:
             gatewayClassName: "{{ ingress_class_name }}"
-            listeners: "{{ _existing_listeners + [_new_listener] }}"
+            # Updating a listener must preserve its position in the list.
+            listeners: >-
+              {{
+                _listeners_by_name
+                | combine({_gateway_listener_name: _new_listener})
+                | dict2items
+                | map(attribute='value')
+                | list
+              }}
 
     - name: Create HTTPRoute and Envoy policies for {{ ingress_name }}
       kubernetes.core.k8s:
