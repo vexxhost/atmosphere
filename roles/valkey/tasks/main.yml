@@ -95,6 +95,14 @@
 - name: Deploy Helm chart
   run_once: true
   vars:
+    _valkey_legacy_count: "{{ valkey_helm_values.replica.replicaCount | default(0) | int }}"
+    _valkey_legacy_replicas_yaml: |
+      replica:
+        replicas: {{ 2 if (_valkey_legacy_count | int) < 2 else (_valkey_legacy_count | int) }}
+      sentinel:
+        replicas: {{ 1 if (_valkey_legacy_count | int) < 2 else 3 }}
+        quorum: {{ 1 if (_valkey_legacy_count | int) < 2 else 2 }}
+    _valkey_legacy_overrides: "{{ (_valkey_legacy_replicas_yaml | from_yaml) if 'replicaCount' in (valkey_helm_values.replica | default({})) else {} }}"
     _valkey_sanitized_replica: "{{ valkey_helm_values.replica | default({}) | dict2items | rejectattr('key', 'equalto', 'replicaCount') | items2dict }}"
     _valkey_sanitized_values: >-
       {{
@@ -107,4 +115,4 @@
     release_namespace: "{{ valkey_helm_release_namespace }}"
     create_namespace: true
     kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
-    values: "{{ _valkey_helm_values | combine(_valkey_sanitized_values, recursive=True) }}"
+    values: "{{ _valkey_helm_values | combine(_valkey_legacy_overrides, recursive=True) | combine(_valkey_sanitized_values, recursive=True) }}"

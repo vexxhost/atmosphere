@@ -16,11 +16,11 @@ _valkey_helm_values:
     tls-protocols "TLSv1.3"
   replica:
     enabled: true
-    replicas: "{{ 2 if (valkey_helm_values.replica.replicaCount | default(3) | int) < 2 else (valkey_helm_values.replica.replicaCount | default(3) | int) }}"
+    replicas: 3
   sentinel:
     enabled: true
-    replicas: "{{ 1 if (valkey_helm_values.replica.replicaCount | default(3) | int) < 2 else 3 }}"
-    quorum: "{{ 1 if (valkey_helm_values.replica.replicaCount | default(3) | int) < 2 else 2 }}"
+    replicas: 3
+    quorum: 2
     masterSet: atmosphere
     existingSecret: "{{ valkey_helm_release_name }}-sentinel-auth"
     passwordKey: sentinel
