@@ -71,7 +71,7 @@ def test_source_images_resolve_with_rules():
         strip_prefix=True,
     )
     assert (
-        resolved["haproxy"] == "harbor.example.com/dockerhub-proxy/library/haproxy:2.5"
+        resolved["haproxy"] == "harbor.example.com/dockerhub-proxy/library/haproxy:3.2"
     )
     assert resolved["ceph"] == images["ceph"]
     registries = {value.split("/", 1)[0] for value in resolved.values()}
