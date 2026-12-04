@@ -7,11 +7,12 @@
   vars:
     envoy_gateway_helm_release_namespace: "{{ envoy_gateway_namespace }}"
     envoy_gateway_gateway_class_name: "{{ envoy_gateway_class_name }}"
+    envoy_gateway_helm_values: "{{ atmosphere_envoy_gateway_helm_values }}"
     envoy_gateway_image: "{{ atmosphere_images['envoy_gateway'] }}"
     envoy_gateway_ratelimit_image: "{{ atmosphere_images['envoy_gateway_ratelimit'] }}"
     envoy_gateway_node_selector:
       openstack-control-plane: enabled
-    envoy_gateway_proxy_spec: "{{ _envoy_gateway_proxy_spec | combine(envoy_gateway_proxy_spec, recursive=True) }}"
+    envoy_gateway_proxy_spec: "{{ _envoy_gateway_proxy_spec | combine(atmosphere_envoy_gateway_proxy_spec, recursive=True) }}"
 
 - name: Check if Atmosphere Gateway already exists
   run_once: true

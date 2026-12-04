@@ -1,0 +1,12 @@
+---
+features:
+  - |
+    Migrated default edge ingress from the retired ``ingress-nginx`` controller
+    to Envoy Gateway ``v1.10.0`` (Envoy Proxy ``v1.40``), enabling hybrid
+    post-quantum ``X25519MLKEM768`` key exchange on all public TLS 1.3
+    endpoints by default.
+upgrade:
+  - |
+    Operators upgrading existing clusters can set
+    ``atmosphere_ingress_backend: ingress-nginx`` to retain the legacy ingress
+    controller until they are ready to cut over to Envoy Gateway.
