@@ -10,11 +10,6 @@ _envoy_gateway_proxy_spec:
         pod:
           nodeSelector:
             openstack-control-plane: enabled
-        container:
-          securityContext:
-            capabilities:
-              add:
-                - NET_BIND_SERVICE
         patch:
           type: StrategicMerge
           value:
@@ -23,5 +18,16 @@ _envoy_gateway_proxy_spec:
                 spec:
                   hostNetwork: true
                   dnsPolicy: ClusterFirstWithHostNet
+                  containers:
+                    - name: envoy
+                      # containerd clears ambient capabilities for non-root containers.
+                      securityContext:
+                        runAsNonRoot: false
+                        runAsUser: 0
+                        capabilities:
+                          drop:
+                            - ALL
+                          add:
+                            - NET_BIND_SERVICE
       envoyService:
         type: ClusterIP

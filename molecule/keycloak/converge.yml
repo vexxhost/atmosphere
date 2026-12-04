@@ -17,7 +17,10 @@
   roles:
     - vexxhost.atmosphere.cert_manager
     - vexxhost.atmosphere.cluster_issuer
-    - vexxhost.atmosphere.ingress_nginx
+    - role: vexxhost.atmosphere.envoy_gateway
+      when: atmosphere_ingress_backend | default('envoy-gateway') == 'envoy-gateway'
+    - role: vexxhost.atmosphere.ingress_nginx
+      when: atmosphere_ingress_backend | default('envoy-gateway') == 'ingress-nginx'
     - vexxhost.atmosphere.rabbitmq_cluster_operator
     - vexxhost.atmosphere.percona_xtradb_cluster_operator
     - vexxhost.atmosphere.percona_xtradb_cluster
