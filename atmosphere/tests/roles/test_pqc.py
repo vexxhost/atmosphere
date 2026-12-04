@@ -1,6 +1,7 @@
 # Copyright (c) 2026 VEXXHOST, Inc.
 # SPDX-License-Identifier: Apache-2.0
 
+import json
 import os
 import re
 import subprocess
@@ -121,8 +122,17 @@ class TestPQC(base.BaseTestCase):
             extra_args=extra_args,
         )
         self.assertIn(
-            f"Negotiated TLS1.3 group: {CLASSICAL_GROUP}",
+            "Protocol version: TLSv1.3",
             classical_out,
+            f"{label} ({target}) failed TLSv1.3 classical {CLASSICAL_GROUP} fallback:\n"
+            f"{classical_out}",
+        )
+        classical_ok = (
+            f"Peer Temp Key: {CLASSICAL_GROUP}" in classical_out
+            or f"Negotiated TLS1.3 group: {CLASSICAL_GROUP}" in classical_out
+        )
+        self.assertTrue(
+            classical_ok,
             f"{label} ({target}) failed classical {CLASSICAL_GROUP} fallback:\n"
             f"{classical_out}",
         )
@@ -251,16 +261,25 @@ class TestPQC(base.BaseTestCase):
                 "--",
                 "ceph",
                 "config",
-                "get",
-                "global",
-                "ms_cluster_mode",
+                "dump",
+                "--format",
+                "json",
             ],
             capture_output=True,
             text=True,
         )
         if result.returncode != 0:
             self.skipTest("cephadm is not available on this node.")
-        mode = result.stdout.strip()
+        entries = json.loads(result.stdout)
+        mode = next(
+            (
+                item.get("value", "")
+                for item in entries
+                if item.get("section") == "global"
+                and item.get("name") == "ms_cluster_mode"
+            ),
+            "",
+        )
         if mode != "secure":
             if STRICT:
                 self.fail(f"Expected Ceph ms_cluster_mode='secure', got '{mode}'.")
