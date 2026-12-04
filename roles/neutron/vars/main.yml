@@ -124,6 +124,16 @@ __neutron_generic_switch_keys_helm_values:
                 secretName: "{{ neutron_helm_release_name }}-ssh-keys"
                 defaultMode: 0400 # noqa: yaml[octal-values]
 
+__neutron_ovn_tls_mounts:
+  volumeMounts:
+    - name: ovn-tls
+      mountPath: /etc/neutron/ovn-certs
+      readOnly: true
+  volumes:
+    - name: ovn-tls
+      secret:
+        secretName: ovn-controller-tls
+
 __neutron_ovn_helm_values:
   conf:
     neutron:
@@ -171,21 +181,14 @@ __neutron_ovn_helm_values:
   pod:
     mounts:
       neutron_server:
-        neutron_server: &neutron_ovn_tls_mounts
-          volumeMounts:
-            - name: ovn-tls
-              mountPath: /etc/neutron/ovn-certs
-              readOnly: true
-          volumes:
-            - name: ovn-tls
-              secret:
-                secretName: ovn-controller-tls
+        neutron_server: &neutron_ovn_tls_mounts >-
+          {{ __neutron_ovn_tls_mounts if ovn_tls_enabled | default(true) | bool else {} }}
       neutron_ovn_maintenance_worker:
         neutron_ovn_maintenance_worker: *neutron_ovn_tls_mounts
       neutron_ovn_metadata_agent:
         neutron_ovn_metadata_agent: *neutron_ovn_tls_mounts
-      neutron_ovn_vpn_agent:
-        neutron_ovn_vpn_agent: *neutron_ovn_tls_mounts
+      ovn_vpn_agent:
+        ovn_vpn_agent: *neutron_ovn_tls_mounts
   manifests:
     daemonset_dhcp_agent: false
     daemonset_l3_agent: false
