@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 _envoy_gateway_proxy_spec:
+  # Cilium's host-networked Envoy uses base ID 0.
+  extraArgs:
+    - --use-dynamic-base-id
   provider:
     type: Kubernetes
     kubernetes:
