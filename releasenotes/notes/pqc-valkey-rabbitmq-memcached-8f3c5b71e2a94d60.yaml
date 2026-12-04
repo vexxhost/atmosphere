@@ -8,3 +8,8 @@ features:
     Upgraded RabbitMQ to ``4.4.1-management`` (Erlang/OTP 29 + OpenSSL 3.5.9)
     with ``cert-manager`` TLS enabled on port ``5671`` and Khepri migration
     checks, and bumped Memcached to ``1.6.45-trixie``.
+upgrade:
+  - |
+    The legacy ``valkey_helm_values.replica.replicaCount`` setting maps to
+    ``replica.replicas`` with a minimum of two Valkey pods. Valkey Sentinel
+    defaults to three pods with a quorum of two.
