@@ -91,8 +91,6 @@
     - not rabbitmq_skip_spec_diff | bool
     - _rabbitmq_cluster.resources | length > 0
     - _rabbitmq_cluster.resources[0].spec != _rabbitmq_merged_spec
-  vars:
-    _rabbitmq_merged_spec: "{{ _rabbitmq_spec | combine(rabbitmq_spec, recursive=True) }}"
   block:
     - name: Print diff of RabbitMQ cluster spec
       ansible.utils.fact_diff:
@@ -105,9 +103,7 @@
 - name: Enable all feature flags for upgrade
   when:
     - _rabbitmq_cluster.resources | length > 0
-    - _rabbitmq_cluster.resources[0].spec.image != _rabbitmq_merged_spec.image
-  vars:
-    _rabbitmq_merged_spec: "{{ _rabbitmq_spec | combine(rabbitmq_spec, recursive=True) }}"
+    - _rabbitmq_cluster.resources[0].spec.image != _rabbitmq_desired_spec.image
   kubernetes.core.k8s_exec:
     namespace: openstack
     pod: "rabbitmq-{{ rabbitmq_cluster_name }}-server-0"
@@ -118,11 +114,9 @@
 - name: Switch the RabbitMQ metadata store to Khepri before upgrading
   when:
     - _rabbitmq_cluster.resources | length > 0
-    - _rabbitmq_cluster.resources[0].spec.image != _rabbitmq_merged_spec.image
+    - _rabbitmq_cluster.resources[0].spec.image != _rabbitmq_desired_spec.image
     - _rabbitmq_target_series | length > 0
     - _rabbitmq_target_series is version('4.3', '>=')
-  vars:
-    _rabbitmq_merged_spec: "{{ _rabbitmq_spec | combine(rabbitmq_spec, recursive=True) }}"
   block:
     - name: Enable the Khepri metadata store
       kubernetes.core.k8s_exec:
@@ -150,7 +144,7 @@
       metadata:
         name: "rabbitmq-{{ rabbitmq_cluster_name }}"
         namespace: openstack
-      spec: "{{ _rabbitmq_spec | combine(rabbitmq_spec, recursive=True) }}"
+      spec: "{{ _rabbitmq_merged_spec }}"
     wait: true
     wait_timeout: 600
     wait_condition:

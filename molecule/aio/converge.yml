@@ -17,6 +17,11 @@
 
 - name: Install Kubernetes
   ansible.builtin.import_playbook: vexxhost.atmosphere.kubernetes
+  vars:
+    # Give the AIO node room for service pods and Helm hook jobs.
+    kubernetes_kubeadm_extra_args:
+      kubelet:
+        max-pods: "150"
 
 - name: Install CSI
   ansible.builtin.import_playbook: vexxhost.atmosphere.csi

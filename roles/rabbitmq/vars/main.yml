@@ -55,6 +55,21 @@ _rabbitmq_spec:
       else {}
     }}
 
+_rabbitmq_desired_spec: "{{ _rabbitmq_spec | combine(rabbitmq_spec, recursive=True) }}"
+
+# The operator omits a false value. Send false if the live field exists so
+# changing from TLS-only mode still re-enables non-TLS listeners.
+_rabbitmq_merged_spec: >-
+  {{
+    _rabbitmq_desired_spec | combine({
+      'tls': _rabbitmq_desired_spec.tls
+        | dict2items | rejectattr('key', 'equalto', 'disableNonTLSListeners') | items2dict
+    })
+    if _rabbitmq_desired_spec.tls.disableNonTLSListeners is sameas false
+       and _rabbitmq_cluster.resources[0].spec.tls.disableNonTLSListeners is undefined
+    else _rabbitmq_desired_spec
+  }}
+
 # NOTE: RabbitMQ only supports rolling upgrades between specific release
 #       series (https://www.rabbitmq.com/docs/upgrade). Each key is a target
 #       series and lists the series that a running cluster can upgrade from.
@@ -71,5 +86,5 @@ _rabbitmq_current_series: >-
       | regex_search(_rabbitmq_series_regex) | default('', true))
      if _rabbitmq_cluster.resources | default([]) | length > 0 else '' }}
 _rabbitmq_target_series: >-
-  {{ (_rabbitmq_spec | combine(rabbitmq_spec, recursive=True)).image | vexxhost.kubernetes.docker_image('tag')
+  {{ _rabbitmq_desired_spec.image | vexxhost.kubernetes.docker_image('tag')
      | regex_search(_rabbitmq_series_regex) | default('', true) }}
