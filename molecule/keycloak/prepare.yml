@@ -47,6 +47,8 @@
 
 - name: Install Kubernetes
   ansible.builtin.import_playbook: vexxhost.atmosphere.kubernetes
+  vars:
+    atmosphere_defer_envoy_gateway: true
 
 - name: Install CSI
   ansible.builtin.import_playbook: vexxhost.atmosphere.csi

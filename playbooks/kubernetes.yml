@@ -33,6 +33,13 @@
         - always
 
 - import_playbook: vexxhost.kubernetes.site
+  # Defer to the Atmosphere Envoy Gateway role when it runs after bootstrap.
+  when: >-
+    not (
+      ansible_role_name | default('') == 'vexxhost.kubernetes.envoy_gateway'
+      and atmosphere_defer_envoy_gateway | default(false) | bool
+      and atmosphere_ingress_backend | default('envoy-gateway') == 'envoy-gateway'
+    )
   vars:
     keepalived_image: "{{ atmosphere_images['keepalived'] }}"
     keepalived_vrid: "{{ kubernetes_keepalived_vrid }}"
