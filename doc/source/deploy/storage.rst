@@ -401,6 +401,19 @@ Using HPE Nimble storage
       ephemeral:
         type: local
 
+Manila service image format
+===========================
+
+When the default image backend is Cinder, Atmosphere selects ``raw`` for the
+Manila service image if Glance permits it. Other backends prefer ``qcow2``
+and fall back to ``raw`` if Glance excludes ``qcow2``. The upload role converts
+the source image when necessary.
+
+If Glance allows no compatible default, allow one in
+``glance_helm_values.conf.glance.image_format.disk_formats`` or set
+``manila_image_url`` and ``manila_image_disk_format`` explicitly to an image
+and format supported by Glance and its default backend.
+
 Glance with multiple backends
 =============================
 
