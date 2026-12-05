@@ -26,6 +26,10 @@ _nova_helm_values:
       - "{{ atmosphere_network_backend | default('openvswitch') }}"
     ssh:
       enabled: true
+      key_types:
+        - rsa
+        - ecdsa
+        - ed25519
       public_key: "{{ _nova_ssh_publickey.public_key }}"
       private_key: "{{ nova_ssh_key | regex_replace('([^\n])$', '\\1\n') }}"
   bootstrap:
