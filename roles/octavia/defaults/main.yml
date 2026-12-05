@@ -33,11 +33,11 @@ octavia_ingress_annotations: {}
 
 # TLS settings
 octavia_tls_server_common_name: octavia-server
-octavia_tls_server_private_key_algorithm: ECDSA
-octavia_tls_server_private_key_size: 256
+octavia_tls_server_private_key_algorithm: "{{ atmosphere_certificate_private_key_algorithm }}"
+octavia_tls_server_private_key_size: "{{ atmosphere_certificate_private_key_size }}"
 octavia_tls_client_common_name: octavia-client
-octavia_tls_client_private_key_algorithm: ECDSA
-octavia_tls_client_private_key_size: 256
+octavia_tls_client_private_key_algorithm: "{{ atmosphere_certificate_private_key_algorithm }}"
+octavia_tls_client_private_key_size: "{{ atmosphere_certificate_private_key_size }}"
 
 # TLS settings: Jobboard
 octavia_jobboard_default_secret_name: valkey-server-certs
