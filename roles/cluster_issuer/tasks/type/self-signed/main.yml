@@ -28,9 +28,7 @@
           secretName: "{{ cluster_issuer_self_signed_secret_name }}"
           duration: 87600h0m0s
           renewBefore: 360h0m0s
-          privateKey:
-            algorithm: ECDSA
-            size: 256
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
           issuerRef:
             kind: ClusterIssuer
             name: self-signed
