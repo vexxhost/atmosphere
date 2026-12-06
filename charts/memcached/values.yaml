@@ -24,6 +24,11 @@ conf:
     memory: 1024
     stats_cachedump:
       enabled: true
+    tls:
+      enabled: false
+      disable_non_tls_listeners: false
+      secret_name: memcached-tls
+      min_version: 3
 
 dependencies:
   dynamic:
@@ -84,6 +89,8 @@ endpoints:
     port:
       memcache:
         default: 11211
+      memcache_tls:
+        default: 11212
       metrics:
         default: 9150
   kube_dns:

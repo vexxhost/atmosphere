@@ -71,6 +71,10 @@ spec:
           env:
             - name: MEMCACHED_PORT
               value: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" | quote }}
+{{- if .Values.conf.memcached.tls.enabled }}
+            - name: MEMCACHED_TLS_PORT
+              value: {{ tuple "oslo_cache" "internal" "memcache_tls" . | include "helm-toolkit.endpoints.endpoint_port_lookup" | quote }}
+{{- end }}
             - name: MEMCACHED_MAX_CONNECTIONS
               value: {{ .Values.conf.memcached.max_connections | quote }}
             - name: MEMCACHED_MEMORY
@@ -78,10 +82,21 @@ spec:
           command:
             - /tmp/memcached.sh
           ports:
-            - containerPort: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- if or (not .Values.conf.memcached.tls.enabled) (not .Values.conf.memcached.tls.disable_non_tls_listeners) }}
+            - name: memcache
+              containerPort: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
+{{- if .Values.conf.memcached.tls.enabled }}
+            - name: memcache-tls
+              containerPort: {{ tuple "oslo_cache" "internal" "memcache_tls" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
           readinessProbe:
             tcpSocket:
+{{- if and .Values.conf.memcached.tls.enabled .Values.conf.memcached.tls.disable_non_tls_listeners }}
+              port: {{ tuple "oslo_cache" "internal" "memcache_tls" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- else }}
               port: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
@@ -89,6 +104,11 @@ spec:
               mountPath: /tmp/memcached.sh
               subPath: memcached.sh
               readOnly: true
+{{- if .Values.conf.memcached.tls.enabled }}
+            - name: memcached-tls
+              mountPath: /etc/memcached/certs
+              readOnly: true
+{{- end }}
 {{- if .Values.monitoring.prometheus.enabled }}
         - name: memcached-exporter
           image: {{ .Values.images.tags.prometheus_memcached_exporter }}
@@ -119,5 +139,11 @@ spec:
           configMap:
             name: {{ $configMapBinName | quote }}
             defaultMode: 0555
+{{- if .Values.conf.memcached.tls.enabled }}
+        - name: memcached-tls
+          secret:
+            secretName: {{ .Values.conf.memcached.tls.secret_name }}
+            defaultMode: 292
+{{- end }}
 {{ dict "envAll" $envAll "component" "memcached" "requireSys" true | include "helm-toolkit.snippets.kubernetes_apparmor_volumes" | indent 8 }}
 {{- end }}

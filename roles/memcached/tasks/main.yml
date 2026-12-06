@@ -12,6 +12,65 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 
+- name: Create Memcached TLS certificates
+  run_once: true
+  when: memcached_tls_enabled | bool
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      - apiVersion: v1
+        kind: Namespace
+        metadata:
+          name: "{{ memcached_helm_release_namespace }}"
+
+      - apiVersion: cert-manager.io/v1
+        kind: Certificate
+        metadata:
+          name: "{{ memcached_ca_certificate_name }}"
+          namespace: "{{ memcached_helm_release_namespace }}"
+        spec:
+          isCA: true
+          commonName: "{{ memcached_ca_certificate_common_name }}"
+          secretName: "{{ memcached_ca_certificate_secret_name }}"
+          duration: 87600h0m0s
+          renewBefore: 720h0m0s
+          privateKey: "{{ _atmosphere_certificate_private_key | default({'algorithm': 'ECDSA', 'size': 256}) }}"
+          issuerRef:
+            name: self-signed
+            kind: ClusterIssuer
+            group: cert-manager.io
+
+      - apiVersion: cert-manager.io/v1
+        kind: Issuer
+        metadata:
+          name: "{{ memcached_issuer_name }}"
+          namespace: "{{ memcached_helm_release_namespace }}"
+        spec:
+          ca:
+            secretName: "{{ memcached_ca_certificate_secret_name }}"
+
+      - apiVersion: cert-manager.io/v1
+        kind: Certificate
+        metadata:
+          name: "{{ memcached_server_certificate_name }}"
+          namespace: "{{ memcached_helm_release_namespace }}"
+        spec:
+          commonName: "{{ memcached_server_certificate_common_name }}"
+          dnsNames:
+            - 127.0.0.1
+            - localhost
+            - "{{ memcached_helm_release_name }}"
+            - "{{ memcached_helm_release_name }}.{{ memcached_helm_release_namespace }}.svc"
+            - "{{ memcached_helm_release_name }}.{{ memcached_helm_release_namespace }}.svc.cluster.local"
+          secretName: "{{ memcached_server_certificate_secret_name }}"
+          duration: 87600h0m0s
+          renewBefore: 720h0m0s
+          privateKey: "{{ _atmosphere_certificate_private_key | default({'algorithm': 'ECDSA', 'size': 256}) }}"
+          issuerRef:
+            name: "{{ memcached_issuer_name }}"
+            kind: Issuer
+            group: cert-manager.io
+
 - name: Deploy Helm chart
   run_once: true
   kubernetes.core.helm:

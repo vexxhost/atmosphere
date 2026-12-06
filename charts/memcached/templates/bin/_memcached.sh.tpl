@@ -18,7 +18,21 @@ set -ex
 
 memcached --version
 exec memcached -v \
+{{- if .Values.conf.memcached.tls.enabled }}
+  -Z \
+  -o ssl_chain_cert=/etc/memcached/certs/tls.crt,ssl_key=/etc/memcached/certs/tls.key,ssl_min_version={{ .Values.conf.memcached.tls.min_version }} \
+{{- if .Values.conf.memcached.tls.disable_non_tls_listeners }}
+{{- if .Values.monitoring.prometheus.enabled }}
+  -l "notls:127.0.0.1:${MEMCACHED_PORT},*:${MEMCACHED_TLS_PORT}" \
+{{- else }}
+  -l "*:${MEMCACHED_TLS_PORT}" \
+{{- end }}
+{{- else }}
+  -l "notls:*:${MEMCACHED_PORT},*:${MEMCACHED_TLS_PORT}" \
+{{- end }}
+{{- else }}
   -p ${MEMCACHED_PORT} \
+{{- end }}
   -U 0 \
 {{- if not .Values.conf.memcached.stats_cachedump.enabled }}
   -X \
