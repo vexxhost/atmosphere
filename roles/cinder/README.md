@@ -1,5 +1,17 @@
 # `cinder`
 
+## Policy defaults
+
+Atmosphere enables Cinder's current policy defaults. With the built-in rules,
+project readers can list and view volumes, and creating or deleting a volume
+requires project member access or an applicable administrative role.
+
+Before upgrading, review any custom Cinder policies and validate the volume,
+attachment, snapshot, and backup workflows used by members and service accounts.
+When Staffeln is enabled, project members can delete their project's backups
+that Staffeln does not manage. Administrators retain their existing access.
+Custom rules set through `cinder_helm_values.conf.policy` still apply.
+
 ## Operations
 
 ### Auditing orphan attachments
