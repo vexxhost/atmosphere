@@ -70,6 +70,15 @@ resources, replicas, persistence, and additional configuration.
    any override, since the OpenStack services need it and RabbitMQ 4.3 and
    later reject their reply and fanout queues without it.
 
+*************
+TLS listeners
+*************
+
+RabbitMQ keeps non-TLS listeners enabled by default when you enable TLS.
+Set ``rabbitmq_tls_disable_non_tls_listeners`` to ``true`` to require TLS.
+The operator omits ``spec.tls.disableNonTLSListeners`` from the live resource
+when the value is ``false``.
+
 *****************************
 Skipping spec diff approval
 *****************************
