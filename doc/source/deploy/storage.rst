@@ -233,9 +233,15 @@ Dell PowerStore (``powerstore``)
 NetApp ONTAP (``netapp``)
 =========================
 
-NetApp ONTAP integration using the OpenStack Cinder NetApp unified driver.
-Atmosphere supports the ``iscsi``, ``fc``, ``nfs``, and ``nvme`` Cinder
-protocols.
+The NetApp ONTAP backend uses the Cinder NetApp unified driver and supports
+iSCSI (``iscsi``), Fibre Channel (``fc``), and NFS (``nfs``).
+
+.. note::
+
+   The NetApp backend does not support NVMe over TCP. The ``cinder-volume``
+   and ``nova-compute`` pods do not mount the host's ``/etc/nvme`` directory,
+   so they cannot use its persistent NVMe Qualified Name (NQN) to identify
+   the host to ONTAP.
 
 For additional options, see the `Cinder NetApp volume driver documentation
 <https://docs.openstack.org/cinder/latest/configuration/block-storage/drivers/netapp-volume-driver.html>`_.
@@ -243,28 +249,30 @@ For additional options, see the `Cinder NetApp volume driver documentation
 .. code-block:: yaml
 
     type: netapp
-    protocol: iscsi    # or fc, nfs, nvme
+    protocol: iscsi    # or fc, nfs
     address: <management_ip_or_hostname>
     username: <username>
     password: <password>
     vserver: <svm_name>
     transport_type: https  # optional, defaults to https
-    server_port: 443       # optional, defaults to 443
-    nfs_shares_config:     # optional, for nfs backends
-      - 10.0.0.20:/cinder
+    # server_port: 8443    # set only for a custom management port
+    # nfs_shares_config:   # required for nfs backends
+    #   - 10.0.0.20:/cinder
     netapp_options: {}     # optional additional Cinder NetApp options
 
-``netapp_options`` accepts additional driver settings. Keys managed by the
-typed configuration, including credentials, protocol, driver, backend name,
-and ``nfs_shares_config``, are rejected. Use their dedicated fields instead.
+Cinder uses port 443 for HTTPS and port 80 for HTTP when you omit
+``server_port``. Use ``netapp_options`` for additional driver settings. The
+filter rejects keys that override managed settings such as credentials, protocol,
+driver, backend name, or ``nfs_shares_config``.
 
 Prepare the Cinder volume hosts and every compute host for the chosen
 protocol before provisioning volumes. Configure iSCSI initiators and
 multipathing for iSCSI, or HBA presentation, switch zoning, and multipathing
-for Fibre Channel. For NVMe/TCP, install the NVMe tools, load ``nvme_tcp``,
-and configure a persistent host NQN. The Cinder backend configuration does
-not run Trident's Kubernetes host preparation. Validate volume creation,
-attachment, and I/O against your ONTAP SVM before production use.
+for Fibre Channel. For NFS, the ``cinder-volume`` and ``nova-compute``
+containers need the ``mount.nfs`` helper and access to the configured exports.
+The Cinder backend configuration does not run Trident's Kubernetes host
+preparation. Validate volume creation, attachment, and I/O against your ONTAP
+SVM before production use.
 
 Pure storage (``pure``)
 =======================

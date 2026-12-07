@@ -290,9 +290,7 @@ class VolumeBackendNetApp(_HostAttachedVolumeBackend):
     """NetApp ONTAP volume backend."""
 
     type: Literal["netapp"]
-    protocol: Literal["iscsi", "fc", "nfs", "nvme"] = Field(
-        description="Storage protocol."
-    )
+    protocol: Literal["iscsi", "fc", "nfs"] = Field(description="Storage protocol.")
     address: str = Field(description="Cluster management address (IP or hostname).")
     username: str = Field(description="Username credential.")
     password: str = Field(description="Password credential.")
@@ -300,7 +298,9 @@ class VolumeBackendNetApp(_HostAttachedVolumeBackend):
     transport_type: Literal["http", "https"] = Field(
         default="https", description="Transport protocol for ONTAP management API."
     )
-    server_port: int = Field(default=443, description="ONTAP management API port.")
+    server_port: int | None = Field(
+        default=None, description="ONTAP management API port."
+    )
     nfs_shares_config: str | list[str] | None = Field(
         default=None,
         description="NFS shares content for NetApp NFS Cinder backends.",
@@ -318,7 +318,7 @@ class VolumeBackendNetApp(_HostAttachedVolumeBackend):
     def _validate_options(self) -> Self:
         if self.protocol == "nfs" and self.nfs_shares_config is None:
             raise ValueError("NetApp NFS backends require nfs_shares_config")
-        reserved = self._typed_cinder_backend_config("").keys() | {"nfs_shares_config"}
+        reserved = self._typed_cinder_backend_config("").keys()
         collisions = reserved & self.netapp_options.keys()
         if collisions:
             raise ValueError(
@@ -329,7 +329,7 @@ class VolumeBackendNetApp(_HostAttachedVolumeBackend):
 
     def _typed_cinder_backend_config(self, name: str) -> dict[str, Any]:
         """Generate the NetApp options managed by the typed configuration."""
-        config: dict[str, Any] = {
+        return {
             "volume_backend_name": name,
             "volume_driver": "cinder.volume.drivers.netapp.common.NetAppDriver",
             "netapp_storage_family": "ontap_cluster",
@@ -341,30 +341,24 @@ class VolumeBackendNetApp(_HostAttachedVolumeBackend):
             "netapp_vserver": self.vserver,
             "netapp_transport_type": self.transport_type,
             "use_multipath_for_image_xfer": self.use_multipath_for_image_xfer,
+            "nfs_shares_config": self.nfs_shares_config,
         }
-        if self.nfs_shares_config is not None:
-            config["nfs_shares_config"] = self.nfs_shares_config
-        return config
 
     def cinder_backend_config(self, name: str) -> dict[str, Any]:
         """Generate Cinder backend config for NetApp ONTAP."""
-        return {**self._typed_cinder_backend_config(name), **self.netapp_options}
+        config = {
+            key: value
+            for key, value in self._typed_cinder_backend_config(name).items()
+            if value is not None
+        }
+        return config | self.netapp_options
 
     def amend_cinder(self, result: HelmValues, name: str) -> None:
         """Amend Cinder Helm values for a NetApp ONTAP volume backend."""
         super().amend_cinder(result, name)
         result["conf"]["backends"][name] = self.cinder_backend_config(name)
-        result.setdefault("pod", {})
-        result["pod"]["useHostNetwork"] = {"volume": True}
-        result["pod"]["security_context"] = {
-            "cinder_volume": {
-                "container": {
-                    "cinder_volume": {
-                        "privileged": True,
-                    }
-                }
-            },
-        }
+        pod = result.setdefault("pod", {})
+        pod.setdefault("useHostNetwork", {})["volume"] = True
 
 
 class _VolumeBackendPureBase(_HostAttachedVolumeBackend):

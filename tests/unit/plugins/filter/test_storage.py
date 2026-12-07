@@ -126,16 +126,6 @@ _NIMBLE_POD_SECURITY_CONTEXT = {
     }
 }
 
-_NETAPP_POD_SECURITY_CONTEXT = {
-    "cinder_volume": {
-        "container": {
-            "cinder_volume": {
-                "privileged": True,
-            }
-        }
-    }
-}
-
 
 class TestValidation:
     def test_empty_storage_is_valid(self):
@@ -361,6 +351,22 @@ class TestValidation:
                     }
                 }
             )
+
+    def test_netapp_rejects_nvme(self):
+        with pytest.raises(ValidationError) as exc:
+            StorageConfig.model_validate(
+                {
+                    "volumes": {
+                        "default": "netapp",
+                        "backends": {
+                            "netapp": {**_NETAPP_ISCSI_BACKEND, "protocol": "nvme"}
+                        },
+                    }
+                }
+            )
+        (error,) = exc.value.errors()
+        assert error["loc"][-1] == "protocol"
+        assert error["type"] == "literal_error"
 
     def test_netapp_nfs_requires_shares_config(self):
         with pytest.raises(ValidationError, match="NetApp NFS backends require"):
@@ -713,7 +719,7 @@ class TestStorageToCinderHelmValues:
         assert backend["netapp_storage_family"] == "ontap_cluster"
         assert backend["netapp_storage_protocol"] == "iscsi"
         assert backend["netapp_server_hostname"] == "10.0.0.10"
-        assert backend["netapp_server_port"] == 443
+        assert "netapp_server_port" not in backend
         assert backend["netapp_login"] == "admin"
         assert backend["netapp_password"] == "secret"
         assert backend["netapp_vserver"] == "svm_cinder"
@@ -721,7 +727,7 @@ class TestStorageToCinderHelmValues:
         assert backend["use_multipath_for_image_xfer"] is True
         assert result["conf"]["enable_iscsi"] is True
         assert result["pod"]["useHostNetwork"] == {"volume": True}
-        assert result["pod"]["security_context"] == _NETAPP_POD_SECURITY_CONTEXT
+        assert "security_context" not in result["pod"]
         assert result["manifests"]["job_storage_init"] is False
 
     def test_netapp_fc_backend(self):
@@ -730,7 +736,11 @@ class TestStorageToCinderHelmValues:
             "volumes": {
                 "default": "netapp",
                 "backends": {
-                    "netapp": {**_NETAPP_ISCSI_BACKEND, "protocol": "fc"},
+                    "netapp": {
+                        **_NETAPP_ISCSI_BACKEND,
+                        "protocol": "fc",
+                        "transport_type": "http",
+                    },
                 },
             },
             "backup": {"type": "none"},
@@ -739,6 +749,8 @@ class TestStorageToCinderHelmValues:
 
         backend = result["conf"]["backends"]["netapp"]
         assert backend["netapp_storage_protocol"] == "fc"
+        assert backend["netapp_transport_type"] == "http"
+        assert "netapp_server_port" not in backend
         assert backend["use_multipath_for_image_xfer"] is True
 
     def test_netapp_nfs_backend_with_shares_config(self):
@@ -770,9 +782,8 @@ class TestStorageToCinderHelmValues:
                 "backends": {
                     "netapp": {
                         **_NETAPP_ISCSI_BACKEND,
-                        "protocol": "nvme",
                         "transport_type": "http",
-                        "server_port": 80,
+                        "server_port": 8080,
                         "use_multipath_for_image_xfer": False,
                         "netapp_options": {
                             "netapp_lun_space_reservation": "disabled",
@@ -786,12 +797,31 @@ class TestStorageToCinderHelmValues:
         result = storage_to_cinder_helm_values(storage)
 
         backend = result["conf"]["backends"]["netapp"]
-        assert backend["netapp_storage_protocol"] == "nvme"
+        assert backend["netapp_storage_protocol"] == "iscsi"
         assert backend["netapp_transport_type"] == "http"
-        assert backend["netapp_server_port"] == 80
+        assert backend["netapp_server_port"] == 8080
         assert backend["use_multipath_for_image_xfer"] is False
         assert backend["netapp_lun_space_reservation"] == "disabled"
         assert backend["netapp_lun_ostype"] == "linux"
+
+    @pytest.mark.parametrize("order", [("pure", "netapp"), ("netapp", "pure")])
+    def test_netapp_preserves_pure_pod_settings(self, order):
+        backends = {"netapp": _NETAPP_ISCSI_BACKEND, "pure": _PURE_ISCSI_BACKEND}
+        storage = {
+            "volumes": {
+                "default": "netapp",
+                "backends": {name: backends[name] for name in order},
+            }
+        }
+        pod = storage_to_cinder_helm_values(storage)["pod"]
+
+        assert pod["useHostNetwork"] == {"volume": True, "backup": True}
+        context = pod["security_context"]
+        assert context["cinder_volume"]["container"]["cinder_volume"] == {
+            "privileged": True,
+            "readOnlyRootFilesystem": True,
+        }
+        assert context["cinder_backup"]["container"]["cinder_backup"]["privileged"]
 
     def test_netapp_with_rbd1_default_nulled_out(self):
         storage = {
