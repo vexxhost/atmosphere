@@ -1,0 +1,17 @@
+---
+security:
+  - |
+    Barbican now enforces its current policy defaults using Keystone default
+    roles (``admin``, ``member``, and ``reader``) instead of falling back to
+    deprecated legacy policy rules.
+fixes:
+  - |
+    Updated the Barbican container image to include the upstream ACL policy
+    fix (LP #2069378) so ``SecretACLsController`` and
+    ``ContainerACLsController`` populate ``read_project_access`` in policy
+    target data when ``enforce_new_defaults`` is enabled.
+upgrade:
+  - |
+    Review custom Barbican policy rules and ensure users relying on legacy
+    ``creator``, ``observer``, or ``audit`` roles have appropriate Keystone
+    ``member`` or ``reader`` role assignments before upgrading.
