@@ -1,0 +1,15 @@
+---
+security:
+  - |
+    Horizon now enforces the current RBAC policy defaults and scope checks by
+    default, aligning dashboard permission checks with the backend OpenStack
+    services.
+features:
+  - |
+    Added UI support in Horizon to edit security group rules directly.
+fixes:
+  - |
+    Updated Horizon to stop passing domain_id on project-scoped policy
+    checks, disable domain-scoped tokens by default, and pass
+    target.project.id and target.user.id attributes for Keystone
+    policy evaluation (LP #2161292).
