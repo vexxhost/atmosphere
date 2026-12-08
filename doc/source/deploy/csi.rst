@@ -282,11 +282,24 @@ An array omitted from the list is blocked. CSI and standalone OpenStack runs
 use the same host inventory, so they retain the same policy.
 
 Available profiles are ``netapp_ontap``, ``pure_flasharray``,
-``pure_flasharray_nvme``, ``nimble`` and ``powerstore``. With an empty list,
-the existing multipath policy remains unchanged. SAN preparation requires
-``netapp_ontap`` in the list and ``multipathd_find_multipaths: "no"``.
-``multipathd_blacklist_wwids`` is an optional exclusion for individual LUNs;
-do not list required array LUNs there, as WWID exclusions take precedence.
+``pure_flasharray_nvme``, ``nimble`` and ``powerstore``. Existing Pure and
+Nimble device settings are preserved; other profiles use the built-in
+``multipath-tools`` hardware table. To add a custom array profile while
+keeping the built-in profiles, extend ``multipathd_array_profiles`` with
+POSIX extended regular expressions for ``vendor`` and ``product`` (and an
+optional ``settings`` mapping):
+
+.. code-block:: yaml
+
+    multipathd_array_profiles: >-
+      {{ _multipathd_array_profiles | combine({'example': {'devices': [{'vendor': 'EXAMPLE', 'product': 'LUN'}]}}) }}
+
+With an empty ``multipathd_arrays`` list, the existing multipath policy
+remains unchanged. SAN preparation requires ``netapp_ontap`` in the list and
+``multipathd_find_multipaths: "no"`` (quote ``"yes"`` and ``"no"`` values in
+YAML). ``multipathd_blacklist_wwids`` is an optional exclusion for individual
+LUNs; do not list required array LUNs there, as WWID exclusions take
+precedence over device exceptions.
 
 If another system manages multipath, set
 ``trident_csi_configure_multipath: false`` to skip configuration changes;
@@ -296,9 +309,11 @@ disks and each enabled array, and validate volume attachment on computes.
 When ``multipathd_arrays`` is set, the ``multipathd`` role also fails before
 changing the configuration if an active multipath map belongs to an array that
 is not listed. If ``multipath -ll`` fails, the role proceeds only when
-device-mapper confirms that the host has no active multipath maps.
-This check only covers volumes attached during the run, so it
-does not replace listing every array the host uses.
+``dmsetup ls --target multipath`` confirms that the host has no active
+multipath maps. Maps whose WWID is in ``multipathd_blacklist_wwids`` are
+ignored; set ``multipathd_check_active_maps: false`` only after detaching
+unlisted volumes. This check only covers volumes attached during the run, so
+it does not replace listing every array the host uses.
 
 *********
 IBM Block
