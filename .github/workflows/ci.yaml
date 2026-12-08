@@ -61,10 +61,12 @@ jobs:
       - name: Run plugin unit tests
         run: |
           uv run --no-project --python 3.12 \
-            --with 'ansible-core>=2.15.9' --with pytest --with pytest-ansible --with pyyaml \
+            --with 'ansible-core>=2.15.9' --with pytest --with pytest-ansible \
+            --with pyyaml --with 'pydantic>=2' \
             python -m pytest \
               tests/unit/plugins/filter/test_loki.py \
               tests/unit/plugins/filter/test_resolve_images.py \
+              tests/unit/plugins/filter/test_storage.py \
               tests/unit/plugins/lookup/test_release_manifest.py
           uv run --no-project --python 3.12 \
             --with 'ansible-core==2.16.14' --with pytest --with pytest-ansible --with pyyaml \
