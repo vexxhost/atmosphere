@@ -35,20 +35,17 @@ def load_vars(loader, path):
 def render(value, overrides):
     loader = DataLoader()
     defaults = load_vars(loader, ROOT / "roles/multipathd/defaults/main.yml")
-    variables = load_vars(loader, ROOT / "roles/multipathd/vars/main.yml")
-    return Templar(
-        loader=loader, variables={**defaults, **variables, **overrides}
-    ).template(trust_as_template(value))
+    return Templar(loader=loader, variables={**defaults, **overrides}).template(
+        trust_as_template(value)
+    )
 
 
 @pytest.mark.parametrize(
     "overrides, expected",
     [
-        ({}, "yes"),
-        ({"csi_driver": "trident"}, "yes"),
-        ({"multipathd_arrays": ["netapp_ontap"]}, "no"),
-        ({"multipathd_arrays": ["netapp_ontap", "pure_flasharray"]}, "no"),
-        ({"multipathd_arrays": ["nimble"]}, "no"),
+        ({}, "no"),
+        ({"csi_driver": "trident"}, "no"),
+        ({"multipathd_find_multipaths": "yes"}, "yes"),
         ({"multipathd_find_multipaths": "strict"}, "strict"),
     ],
 )
@@ -81,11 +78,11 @@ def multipath_config(overrides=None):
     return dict(config)
 
 
-def test_legacy_config():
+def test_default_multipath_config():
     config = multipath_config()
     assert dict(config["defaults"]) == {
         "user_friendly_names": "no",
-        "find_multipaths": "yes",
+        "find_multipaths": "no",
     }
     devices = [dict(device) for _, device in config["devices"]]
     assert [device["vendor"] for device in devices] == ["NVME", "PURE", "Nimble"]
@@ -95,66 +92,79 @@ def test_legacy_config():
         "service-time 0",
         "service-time 0",
     ]
+    pure = next(d for d in devices if d["vendor"] == "PURE")
+    assert pure["detect_prio"] == "no"
     assert config["blacklist"] == [
+        ("protocol", ".*"),
         ("devnode", "^pxd[0-9]*"),
         ("devnode", "^pxd*"),
         ("device", [("vendor", "VMware"), ("product", "Virtual disk")]),
     ]
-    assert "blacklist_exceptions" not in config
+    assert config["blacklist_exceptions"] == [
+        ("protocol", "scsi:fcp"),
+        ("protocol", "scsi:iscsi"),
+    ]
 
 
 @pytest.mark.parametrize("csi_driver", ["trident", "rbd", "pure", None])
-def test_shared_array_policy(csi_driver):
-    # CSI and standalone OpenStack calls render the same host inventory.
-    overrides = {"multipathd_arrays": ["netapp_ontap", "pure_flasharray"]}
-    assert multipath_config(
-        {**overrides, "csi_driver": csi_driver}
-    ) == multipath_config(overrides)
+def test_shared_protocol_policy(csi_driver):
+    # CSI and standalone OpenStack calls render the same configuration.
+    assert multipath_config({"csi_driver": csi_driver}) == multipath_config()
 
 
 @pytest.mark.parametrize(
-    "vendor,product,allowed",
+    "protocol,allowed",
     [
-        ("NETAPP", "LUN C-Mode", True),
-        ("NVME", "NetApp ONTAP Controller", True),
-        ("PURE", "FlashArray", True),
-        ("ATA", "local-root", False),
-        ("NVME", "Samsung local OSD", False),
-        ("DellEMC", "PowerStore", False),
+        ("scsi:iscsi", True),
+        ("scsi:fcp", True),
+        ("scsi:ata", False),
+        ("scsi:sas", False),
+        ("scsi:unspec", False),
+        ("cciss", False),
+        ("nvme:pcie", False),
+        ("nvme:tcp", False),
+        ("nvme:fc", False),
+        ("undef", False),
     ],
 )
-def test_array_device_filter(vendor, product, allowed):
-    config = multipath_config(
-        {"multipathd_arrays": ["netapp_ontap", "pure_flasharray"]}
-    )
+def test_protocol_filter(protocol, allowed):
+    config = multipath_config()
     assert dict(config["defaults"])["find_multipaths"] == "no"
-    assert ("device", [("vendor", ".*"), ("product", ".*")]) in config["blacklist"]
+    assert ("protocol", ".*") in config["blacklist"]
     assert not any(key == "wwid" for key, _ in config["blacklist"])
-    exceptions = [dict(device) for _, device in config["blacklist_exceptions"]]
-    matches = any(
-        re.search(d["vendor"], vendor) and re.search(d["product"], product)
-        for d in exceptions
-    )
+    exceptions = [
+        pattern for key, pattern in config["blacklist_exceptions"] if key == "protocol"
+    ]
+    matches = any(re.search(pattern, protocol) for pattern in exceptions)
     assert bool(matches) is allowed
 
 
+def test_empty_allowed_protocols_omits_exceptions():
+    config = multipath_config({"multipathd_allowed_protocols": []})
+    assert ("protocol", ".*") in config["blacklist"]
+    assert "blacklist_exceptions" not in config
+
+
 def test_optional_wwid_exclusions():
-    config = multipath_config(
-        {
-            "multipathd_arrays": ["netapp_ontap"],
-            "multipathd_blacklist_wwids": ["excluded-lun"],
-        }
-    )
+    config = multipath_config({"multipathd_blacklist_wwids": ["excluded-lun"]})
     assert ("wwid", "excluded-lun") in config["blacklist"]
-    assert all(key == "device" for key, _ in config["blacklist_exceptions"])
+    assert all(key == "protocol" for key, _ in config["blacklist_exceptions"])
 
 
-@pytest.mark.parametrize("arrays,valid", [(["netapp_ontap"], True), (["typo"], False)])
-def test_multipath_array_validation(arrays, valid):
+@pytest.mark.parametrize(
+    "protocols,valid",
+    [
+        (["scsi:fcp", "scsi:iscsi"], True),
+        ([], True),
+        ("scsi:iscsi", False),
+        ({"scsi:iscsi": True}, False),
+    ],
+)
+def test_multipath_protocol_validation(protocols, valid):
     tasks = load_vars(DataLoader(), ROOT / "roles/multipathd/tasks/main.yml")
     validation = tasks[0]["ansible.builtin.assert"]["that"]
     results = [
-        render("{{ " + condition + " }}", {"multipathd_arrays": arrays})
+        render("{{ " + condition + " }}", {"multipathd_allowed_protocols": protocols})
         for condition in validation
     ]
     assert all(results) is valid
@@ -177,7 +187,6 @@ def trident_templar(overrides=None):
             "ansible_os_family": "Debian",
             "ansible_kernel": "6.8.0-test",
             "ansible_distribution_major_version": "24",
-            "multipathd_arrays": ["netapp_ontap"],
             "atmosphere_image_prefix": "mirror.example/",
             "atmosphere_images": {
                 k: v for k, v in images.items() if k.startswith("trident")
@@ -194,20 +203,33 @@ def trident_templar(overrides=None):
     "overrides,valid",
     [
         ({}, True),
-        ({"multipathd_arrays": []}, False),
-        ({"multipathd_arrays": ["pure_flasharray"]}, False),
-        ({"multipathd_arrays": ["netapp_ontap", "pure_flasharray"]}, True),
+        ({"trident_csi_access_protocol": "fc"}, True),
+        ({"multipathd_allowed_protocols": []}, False),
+        ({"multipathd_allowed_protocols": ["scsi:fcp"]}, False),
+        (
+            {
+                "trident_csi_access_protocol": "fc",
+                "multipathd_allowed_protocols": ["scsi:iscsi"],
+            },
+            False,
+        ),
+        (
+            {
+                "trident_csi_access_protocol": "fc",
+                "multipathd_allowed_protocols": ["scsi:fcp"],
+            },
+            True,
+        ),
         ({"multipathd_find_multipaths": "yes"}, False),
     ],
 )
-def test_trident_san_inventory_validation(overrides, valid):
-    templar = trident_templar(overrides)
+def test_trident_san_multipath_validation(overrides, valid):
     tasks = load_vars(DataLoader(), ROOT / "roles/trident_csi/tasks/validate.yml")
-    validation = next(
-        t["ansible.builtin.assert"]["that"]
-        for t in tasks
-        if t["name"] == "Validate Trident SAN array selection"
+    task = next(
+        t for t in tasks if t["name"] == "Validate Trident SAN multipath configuration"
     )
+    templar = trident_templar({**task.get("vars", {}), **overrides})
+    validation = task["ansible.builtin.assert"]["that"]
     assert (
         all(
             templar.template(trust_as_template("{{ " + condition + " }}"))
@@ -462,86 +484,6 @@ def test_operator_images_and_telemetry(tmp_path):
     assert all(
         image.startswith("mirror.example/") and "@sha256:" in image for image in images
     )
-
-
-def test_selected_array_devices():
-    devices = render(
-        "{{ _multipathd_selected_devices }}",
-        {"multipathd_arrays": ["netapp_ontap", "pure_flasharray"]},
-    )
-    assert [(d["vendor"], d["product"]) for d in devices] == [
-        ("NETAPP", "LUN.*"),
-        ("NVME", "^NetApp ONTAP Controller.*"),
-        ("PURE", "FlashArray"),
-    ]
-
-
-def test_active_map_check_precedes_configuration():
-    tasks = load_vars(DataLoader(), ROOT / "roles/multipathd/tasks/main.yml")
-    names = [t["name"] for t in tasks]
-    assert names.index("Check active multipath maps are allowed") < names.index(
-        "Install the configuration file"
-    )
-    check = tasks[names.index("Check active multipath maps are allowed")]
-    assert "multipathd_check_active_maps | bool" in check["when"]
-    assert "multipath_unlisted_maps" in check["vars"]["_multipathd_unlisted_maps"]
-
-
-@pytest.mark.parametrize(
-    "rc,output,failed",
-    [
-        (0, "", False),
-        (0, "No devices found", False),
-        (0, "mpatha (253:0)", True),
-        (1, "", True),
-    ],
-)
-def test_failed_multipath_inspection_requires_empty_kernel_map_list(
-    tmp_path, monkeypatch, rc, output, failed
-):
-    tasks = yaml.safe_load((ROOT / "roles/multipathd/tasks/main.yml").read_text())
-    inspect = next(
-        task for task in tasks if task["name"] == "Inspect active multipath maps"
-    )
-    for name, script in {
-        "multipath": "exit 1",
-        "dmsetup": f"""[ "$*" = 'ls --target multipath' ] || exit 2
-echo {shlex.quote(output)}
-exit {rc}""",
-    }.items():
-        command = tmp_path / name
-        command.write_text(f"#!/bin/sh\n{script}\n")
-        command.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
-    play = {
-        "hosts": "localhost",
-        "gather_facts": False,
-        "vars": {
-            "multipathd_arrays": ["netapp_ontap"],
-            "multipathd_check_active_maps": True,
-        },
-        "tasks": [inspect],
-    }
-    playbook = tmp_path / "check.yml"
-    playbook.write_text(yaml.safe_dump([play]))
-    result = subprocess.run(
-        [
-            str(Path(sys.executable).with_name("ansible-playbook")),
-            "-c",
-            "local",
-            "-i",
-            "localhost,",
-            str(playbook),
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert (result.returncode != 0) is failed, result.stdout + result.stderr
-    assert "Confirm there are no active kernel multipath maps" in result.stdout
-    if failed:
-        assert "Unable to verify active multipath maps" in result.stdout
-        if output:
-            assert output in result.stdout
 
 
 def test_csi_preparation_skips_other_drivers():

@@ -1,8 +1,11 @@
 ---
 upgrade:
   - |
-    The ``/etc/multipath.conf`` file is rewritten with the same settings in a
-    new format, so the multipath service reloads once on each host during the
-    upgrade. Configuration changes now reload the service instead of
-    restarting it, and the service is enabled and started if it was not
-    running.
+    ``/etc/multipath.conf`` now sets ``find_multipaths no`` and limits
+    multipath discovery to ``scsi:fcp`` and ``scsi:iscsi`` transports,
+    protecting local disks without per-host array lists. Storage backends
+    configured through ``atmosphere_storage`` now enable
+    ``volume_use_multipath`` in Nova and ``use_multipath_for_image_xfer`` for
+    PowerStore automatically. Configuration changes now reload the multipath
+    service instead of restarting it, and the service is enabled and started
+    if it was not running.

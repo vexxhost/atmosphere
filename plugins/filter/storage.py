@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal, Union
+from typing import Annotated, Any, ClassVar, Literal, Union
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -151,6 +151,8 @@ class _HostAttachedVolumeBackend(_StrictBase):
     graph) shared by all non-Ceph volume backends.
     """
 
+    uses_multipath: ClassVar[bool] = False
+
     _NON_CEPH_INIT_JOBS: list[str] = [
         "cinder-db-sync",
         "cinder-ks-user",
@@ -262,6 +264,8 @@ class VolumeBackendRbdEc(ErasureCodedRbdPoolSpec, LibvirtSecretSpec):
 class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
     """Dell PowerStore volume backend."""
 
+    uses_multipath: ClassVar[bool] = True
+
     type: Literal["powerstore"]
     address: str = Field(description="Management address (IP or hostname).")
     username: str = Field(description="Username credential.")
@@ -278,6 +282,7 @@ class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
             "san_login": self.username,
             "san_password": self.password,
             "storage_protocol": protocol_map[self.protocol],
+            "use_multipath_for_image_xfer": True,
         }
 
     def amend_cinder(self, result: HelmValues, name: str) -> None:
@@ -288,6 +293,8 @@ class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
 
 class _VolumeBackendPureBase(_HostAttachedVolumeBackend):
     """Pure Storage FlashArray volume backend."""
+
+    uses_multipath: ClassVar[bool] = True
 
     type: Literal["pure"]
     address: str = Field(description="Management address (IP or hostname).")
@@ -421,6 +428,8 @@ class VolumeBackendStorpool(_HostAttachedVolumeBackend):
 
 class _VolumeBackendNimbleBase(_HostAttachedVolumeBackend):
     """HPE Nimble Storage volume backend."""
+
+    uses_multipath: ClassVar[bool] = True
 
     type: Literal["nimble"]
     address: str = Field(description="Management address (IP or hostname).")
@@ -840,7 +849,10 @@ def storage_to_nova_helm_values(raw: Any) -> HelmValues:
             if isinstance(backend, _HostAttachedVolumeBackend):
                 result.setdefault("conf", {})
                 result["conf"]["enable_iscsi"] = True
-                break
+                if backend.uses_multipath:
+                    result["conf"].setdefault("nova", {}).setdefault("libvirt", {})[
+                        "volume_use_multipath"
+                    ] = True
 
     return result
 

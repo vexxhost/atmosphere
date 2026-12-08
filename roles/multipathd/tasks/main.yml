@@ -12,12 +12,11 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 
-- name: Validate multipath array selection
+- name: Validate multipath protocol selection
   ansible.builtin.assert:
     that:
-      - multipathd_arrays is sequence and multipathd_arrays is not string and multipathd_arrays is not mapping
-      - multipathd_arrays | difference(multipathd_array_profiles.keys() | list) | length == 0
-    fail_msg: Select known array profiles using multipathd_arrays.
+      - multipathd_allowed_protocols is sequence and multipathd_allowed_protocols is not string and multipathd_allowed_protocols is not mapping
+    fail_msg: Set multipathd_allowed_protocols to a list of multipath-tools protocol names.
 
 - name: Add backports PPA
   ansible.builtin.apt_repository:
@@ -34,72 +33,6 @@
     state: latest # noqa: package-latest
   notify:
     - Reload "multipathd"
-
-- name: Inspect active multipath maps
-  when:
-    - multipathd_arrays | length > 0
-    - multipathd_check_active_maps | bool
-  block:
-    - name: Read active multipath maps
-      ansible.builtin.command:
-        cmd: multipath -ll
-      changed_when: false
-      check_mode: false
-      register: _multipathd_active_maps
-  rescue:
-    # A new host may have no multipath configuration yet. Only proceed if
-    # device-mapper can independently confirm that no multipath maps exist.
-    - name: Read active kernel multipath maps
-      ansible.builtin.command:
-        cmd: dmsetup ls --target multipath
-      environment:
-        LC_ALL: C
-      changed_when: false
-      check_mode: false
-      failed_when: false
-      register: _multipathd_kernel_maps
-
-    - name: Confirm there are no active kernel multipath maps
-      ansible.builtin.assert:
-        that:
-          - (_multipathd_kernel_maps.rc | default(-1)) == 0
-          - _multipathd_kernel_maps.stdout | default('') | trim in ['', 'No devices found']
-        fail_msg: >-
-          Unable to verify active multipath maps because "multipath -ll"
-          failed ({{ _multipathd_active_maps.stderr | default('') | trim or
-          _multipathd_active_maps.msg | default('') | trim or
-          'rc=' ~ (_multipathd_active_maps.rc | default('unknown')) }}) and
-          "dmsetup ls --target multipath" could not confirm that no kernel
-          multipath maps exist ({{ _multipathd_kernel_maps.stdout |
-          default('') | trim or _multipathd_kernel_maps.stderr |
-          default('') | trim or _multipathd_kernel_maps.msg |
-          default('') | trim or
-          'rc=' ~ (_multipathd_kernel_maps.rc | default('unknown')) }}).
-          Verify that every attached array is listed in multipathd_arrays, or
-          detach active multipath volumes and set multipathd_check_active_maps
-          to false.
-
-- name: Check active multipath maps are allowed
-  ansible.builtin.assert:
-    that:
-      - _multipathd_unlisted_maps | length == 0
-    fail_msg: >-
-      These active multipath maps match none of the arrays in
-      multipathd_arrays ({{ multipathd_arrays | join(', ') }}) and would be
-      blocked: {{ _multipathd_unlisted_maps | join('; ') }}. Add the matching
-      array profiles to multipathd_arrays, or detach those volumes and set
-      multipathd_check_active_maps to false.
-  vars:
-    _multipathd_unlisted_maps: >-
-      {{
-        _multipathd_active_maps.stdout |
-        vexxhost.atmosphere.multipath_unlisted_maps(
-          _multipathd_selected_devices, multipathd_blacklist_wwids)
-      }}
-  when:
-    - multipathd_arrays | length > 0
-    - multipathd_check_active_maps | bool
-    - _multipathd_active_maps is succeeded
 
 - name: Install the configuration file
   ansible.builtin.template:

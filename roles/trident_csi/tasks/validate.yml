@@ -50,13 +50,21 @@
       - trident_csi_access_protocol != 'nvme' or _trident_csi_backend_options.useREST | bool
     fail_msg: NVMe backends require useREST enabled.
 
-- name: Validate Trident SAN array selection
+- name: Validate Trident SAN multipath configuration
   ansible.builtin.assert:
     that:
-      - "'netapp_ontap' in (multipathd_arrays | default([]))"
       - (multipathd_find_multipaths | default('no') | string) == 'no'
+      - >-
+        _trident_csi_required_multipath_protocol in
+        (multipathd_allowed_protocols | default(['scsi:fcp', 'scsi:iscsi']))
     fail_msg: >-
-      Add netapp_ontap to multipathd_arrays in inventory for every Trident SAN
-      node, alongside any other arrays used by that host. Trident requires
-      multipathd_find_multipaths: "no".
-  when: trident_csi_storage_driver in trident_csi_san_storage_drivers
+      Trident {{ trident_csi_access_protocol }} requires
+      multipathd_find_multipaths: "no" and
+      "{{ _trident_csi_required_multipath_protocol }}" in
+      multipathd_allowed_protocols.
+  vars:
+    _trident_csi_required_multipath_protocol: >-
+      {{ 'scsi:fcp' if trident_csi_access_protocol == 'fc' else 'scsi:iscsi' }}
+  when:
+    - trident_csi_storage_driver in trident_csi_san_storage_drivers
+    - trident_csi_access_protocol in ['iscsi', 'fc']

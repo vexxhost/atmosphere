@@ -125,9 +125,6 @@ Trident CSI driver by updating your Ansible inventory as follows:
     trident_csi_username: <FILL IN>
     trident_csi_password: <FILL IN>
 
-For SAN backends, set ``multipathd_arrays`` separately in the host group
-inventory as shown in :ref:`trident-san-multipathing`.
-
 Use ``trident`` as the Atmosphere ``csi_driver`` value. The Kubernetes CSI
 provisioner remains ``csi.trident.netapp.io``, and the backend driver is
 selected separately with values such as ``ontap-san``,
@@ -254,66 +251,20 @@ before deployment.
 SAN multipathing
 ================
 
-Set ``multipathd_arrays`` in inventory for the controllers. Include
-``netapp_ontap`` and every array used by Cinder. The Cinder volume and backup
-services run on the controllers and attach volumes there to copy images and
-create backups, so an array missing from the controller list loses
-multipathing for those attachments. Compute nodes only need the arrays used
-by Cinder. For example, controllers that use ONTAP for Trident and a
-deployment that uses Pure for Cinder can have these group variables:
+The shared ``multipathd`` role sets ``find_multipaths no`` and restricts
+device-mapper multipath discovery to ``scsi:fcp`` and ``scsi:iscsi`` via
+``multipathd_allowed_protocols``. Local SATA, SAS, RAID, NVMe, and virtual
+disks are excluded automatically, while iSCSI and Fibre Channel LUNs from
+ONTAP and any Cinder SAN array are multipathed without per-host array lists.
+CSI and standalone OpenStack runs render the same configuration.
 
-.. code-block:: yaml
+NVMe/TCP uses in-kernel native NVMe multipathing rather than ``multipathd``;
+the protocol blacklist keeps ``multipathd`` away from NVMe namespaces.
 
-    # group_vars/controllers.yml
-    multipathd_arrays: [netapp_ontap, pure_flasharray]
-
-    # group_vars/computes.yml
-    multipathd_arrays: [pure_flasharray]
-
-A host that is both a controller and a compute receives a single list. With
-the default Ansible group ordering, ``group_vars/controllers.yml`` takes
-precedence over ``group_vars/computes.yml``, so the controller list must cover
-every array used on those hosts.
-
-The shared ``multipathd`` role sets ``find_multipaths no``, blocks unknown
-devices and allows only the selected array vendor/product matches. This
-protects local root, LVM, Ceph OSD and Nova disks without requiring their WWIDs.
-An array omitted from the list is blocked. CSI and standalone OpenStack runs
-use the same host inventory, so they retain the same policy.
-
-Available profiles are ``netapp_ontap``, ``pure_flasharray``,
-``pure_flasharray_nvme``, ``nimble`` and ``powerstore``. Existing Pure and
-Nimble device settings are preserved; other profiles use the built-in
-``multipath-tools`` hardware table. To add a custom array profile while
-keeping the built-in profiles, extend ``multipathd_array_profiles`` with
-POSIX extended regular expressions for ``vendor`` and ``product`` (and an
-optional ``settings`` mapping):
-
-.. code-block:: yaml
-
-    multipathd_array_profiles: >-
-      {{ _multipathd_array_profiles | combine({'example': {'devices': [{'vendor': 'EXAMPLE', 'product': 'LUN'}]}}) }}
-
-With an empty ``multipathd_arrays`` list, the existing multipath policy
-remains unchanged. SAN preparation requires ``netapp_ontap`` in the list and
-``multipathd_find_multipaths: "no"`` (quote ``"yes"`` and ``"no"`` values in
-YAML). ``multipathd_blacklist_wwids`` is an optional exclusion for individual
-LUNs; do not list required array LUNs there, as WWID exclusions take
-precedence over device exceptions.
-
-If another system manages multipath, set
-``trident_csi_configure_multipath: false`` to skip configuration changes;
-the SAN inventory requirements still apply. Before enabling array filtering
-on existing hosts, check ``multipath -ll`` and ``multipath -v3 -d`` for local
-disks and each enabled array, and validate volume attachment on computes.
-When ``multipathd_arrays`` is set, the ``multipathd`` role also fails before
-changing the configuration if an active multipath map belongs to an array that
-is not listed. If ``multipath -ll`` fails, the role proceeds only when
-``dmsetup ls --target multipath`` confirms that the host has no active
-multipath maps. Maps whose WWID is in ``multipathd_blacklist_wwids`` are
-ignored; set ``multipathd_check_active_maps: false`` only after detaching
-unlisted volumes. This check only covers volumes attached during the run, so
-it does not replace listing every array the host uses.
+Use ``multipathd_blacklist_wwids`` to exclude individual LUN WWIDs if needed
+(for example, a single-path iSCSI boot disk). If another system manages
+multipath, set ``trident_csi_configure_multipath: false`` to skip writing
+``/etc/multipath.conf``.
 
 *********
 IBM Block

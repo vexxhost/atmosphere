@@ -609,6 +609,7 @@ class TestStorageToCinderHelmValues:
         assert backend["san_login"] == "admin"
         assert backend["san_password"] == "secret"
         assert backend["storage_protocol"] == "iSCSI"
+        assert backend["use_multipath_for_image_xfer"] is True
         assert result["conf"]["enable_iscsi"] is True
         assert result["manifests"]["job_storage_init"] is False
 
@@ -1116,6 +1117,7 @@ class TestStorageToNovaHelmValues:
         result = storage_to_nova_helm_values(storage)
         assert result["conf"]["ceph"]["enabled"] is True
         assert result["conf"]["nova"]["libvirt"]["images_type"] == "rbd"
+        assert result["conf"]["nova"]["libvirt"]["volume_use_multipath"] is True
         assert result["conf"]["enable_iscsi"] is True
 
     def test_local_ephemeral_with_non_ceph_volumes(self):
@@ -1130,7 +1132,49 @@ class TestStorageToNovaHelmValues:
         result = storage_to_nova_helm_values(storage)
         assert result["conf"]["ceph"]["enabled"] is False
         assert result["conf"]["nova"]["libvirt"]["images_type"] == "qcow2"
+        assert result["conf"]["nova"]["libvirt"]["volume_use_multipath"] is True
         assert result["conf"]["enable_iscsi"] is True
+
+    @pytest.mark.parametrize(
+        "backend",
+        [
+            _POWERSTORE_BACKEND,
+            _PURE_ISCSI_BACKEND,
+            {
+                "type": "pure",
+                "protocol": "nvme",
+                "address": "10.0.0.4",
+                "api_token": "nvme-token",
+            },
+            _NIMBLE_ISCSI_BACKEND,
+        ],
+    )
+    def test_san_volumes_enable_nova_multipath(self, backend):
+        storage = {
+            "ephemeral": {"type": "local"},
+            "volumes": {
+                "default": "san",
+                "backends": {"san": backend},
+            },
+        }
+        result = storage_to_nova_helm_values(storage)
+        assert result["conf"]["nova"]["libvirt"]["volume_use_multipath"] is True
+
+    def test_storpool_volumes_do_not_enable_nova_multipath(self):
+        storage = {
+            "ephemeral": {"type": "local"},
+            "volumes": {
+                "default": "sp",
+                "backends": {"sp": _STORPOOL_BACKEND},
+            },
+        }
+        result = storage_to_nova_helm_values(storage)
+        assert result["conf"]["enable_iscsi"] is True
+        assert "volume_use_multipath" not in result["conf"]["nova"]["libvirt"]
+
+    def test_rbd_volumes_do_not_enable_nova_multipath(self):
+        result = storage_to_nova_helm_values(DEFAULT_STORAGE)
+        assert "volume_use_multipath" not in result["conf"]["nova"]["libvirt"]
 
 
 class TestStorageToLibvirtHelmValues:
