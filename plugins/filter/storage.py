@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal, Union
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing_extensions import Self
 
 DOCUMENTATION = """
@@ -22,6 +22,7 @@ DOCUMENTATION = """
 """
 
 HelmValues = dict[str, Any]
+_IniScalar = Union[bool, int, Annotated[float, Field(allow_inf_nan=False)], str]
 
 
 class _StrictBase(BaseModel):
@@ -286,6 +287,130 @@ class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
         result["conf"]["backends"][name] = self.cinder_backend_config(name)
 
 
+class VolumeBackendNetApp(_HostAttachedVolumeBackend):
+    """NetApp ONTAP volume backend."""
+
+    type: Literal["netapp"]
+    protocol: Literal["iscsi", "fc", "nfs"] = Field(description="Storage protocol.")
+    address: str = Field(description="Cluster management address (IP or hostname).")
+    username: str = Field(description="Username credential.")
+    password: str = Field(description="Password credential.")
+    vserver: str = Field(description="ONTAP SVM name.")
+    transport_type: Literal["http", "https"] = Field(
+        default="https", description="Transport protocol for ONTAP management API."
+    )
+    server_port: int | None = Field(
+        default=None, ge=1, le=65535, description="ONTAP management API port."
+    )
+    nfs_shares_config: str | list[str] | None = Field(
+        default=None,
+        description="NFS shares content for NetApp NFS Cinder backends.",
+    )
+    use_multipath_for_image_xfer: bool = Field(
+        default=True,
+        description="Enable multipath for Cinder image transfers.",
+    )
+    netapp_options: dict[str, _IniScalar | list[_IniScalar]] = Field(
+        default_factory=dict,
+        description="Additional Cinder NetApp driver options.",
+    )
+
+    @field_validator("server_port", mode="before")
+    @classmethod
+    def _reject_bool_server_port(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("server_port must be an integer, not a boolean")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_options(self) -> Self:
+        if self.protocol == "nfs":
+            if self.nfs_shares_config is None:
+                raise ValueError("NetApp NFS backends require nfs_shares_config")
+            entries = (
+                [self.nfs_shares_config]
+                if isinstance(self.nfs_shares_config, str)
+                else self.nfs_shares_config
+            )
+            shares = [
+                line.strip()
+                for entry in entries
+                for line in entry.splitlines()
+                if line.strip()
+            ]
+            if not shares:
+                raise ValueError("NetApp NFS backends require nfs_shares_config")
+            self.nfs_shares_config = shares
+        elif self.nfs_shares_config is not None:
+            raise ValueError("nfs_shares_config is only valid for NetApp NFS backends")
+        seen_keys: dict[str, str] = {}
+        for key, value in self.netapp_options.items():
+            if (
+                not key
+                or key[0] in "#;"
+                or any(ch.isspace() or ch in "=:[]" for ch in key)
+            ):
+                raise ValueError(f"netapp_options contains invalid INI key: {key!r}")
+            lowered = key.lower()
+            if lowered in seen_keys:
+                raise ValueError(
+                    "netapp_options contains duplicate keys differing only in case: "
+                    f"{seen_keys[lowered]!r}, {key!r}"
+                )
+            seen_keys[lowered] = key
+            items = value if isinstance(value, list) else [value]
+            if any(
+                isinstance(item, str) and ("\n" in item or "\r" in item)
+                for item in items
+            ):
+                raise ValueError(
+                    f"netapp_options[{key!r}] cannot contain newline characters"
+                )
+        reserved = {key.lower() for key in self._typed_cinder_backend_config("")} | {
+            "nfs_shares_config_content"
+        }
+        collisions = [key for key in self.netapp_options if key.lower() in reserved]
+        if collisions:
+            raise ValueError(
+                "netapp_options cannot override managed options: "
+                + ", ".join(sorted(collisions))
+            )
+        return self
+
+    def _typed_cinder_backend_config(self, name: str) -> dict[str, Any]:
+        """Generate the NetApp options managed by the typed configuration."""
+        return {
+            "volume_backend_name": name,
+            "volume_driver": "cinder.volume.drivers.netapp.common.NetAppDriver",
+            "netapp_storage_family": "ontap_cluster",
+            "netapp_storage_protocol": self.protocol,
+            "netapp_server_hostname": self.address,
+            "netapp_server_port": self.server_port,
+            "netapp_login": self.username,
+            "netapp_password": self.password,
+            "netapp_vserver": self.vserver,
+            "netapp_transport_type": self.transport_type,
+            "use_multipath_for_image_xfer": self.use_multipath_for_image_xfer,
+            "nfs_shares_config": self.nfs_shares_config,
+        }
+
+    def cinder_backend_config(self, name: str) -> dict[str, Any]:
+        """Generate Cinder backend config for NetApp ONTAP."""
+        config = {
+            key: value
+            for key, value in self._typed_cinder_backend_config(name).items()
+            if value is not None
+        }
+        return config | self.netapp_options
+
+    def amend_cinder(self, result: HelmValues, name: str) -> None:
+        """Amend Cinder Helm values for a NetApp ONTAP volume backend."""
+        super().amend_cinder(result, name)
+        result["conf"]["backends"][name] = self.cinder_backend_config(name)
+        pod = result.setdefault("pod", {})
+        pod.setdefault("useHostNetwork", {})["volume"] = True
+
+
 class _VolumeBackendPureBase(_HostAttachedVolumeBackend):
     """Pure Storage FlashArray volume backend."""
 
@@ -491,6 +616,7 @@ VolumeBackend = Annotated[
         VolumeBackendRbd,
         VolumeBackendRbdEc,
         VolumeBackendPowerstore,
+        VolumeBackendNetApp,
         VolumeBackendPure,
         VolumeBackendStorpool,
         VolumeBackendNimble,
