@@ -256,14 +256,19 @@ For additional options, see the `Cinder NetApp volume driver documentation
     vserver: <svm_name>
     transport_type: https  # optional, defaults to https
     # server_port: 8443    # set only for a custom management port
-    # nfs_shares_config:   # required for nfs backends
+    # nfs_shares_config:   # required for nfs backends (export entries, not a file path)
     #   - 10.0.0.20:/cinder
+    use_multipath_for_image_xfer: true  # optional, defaults to true
     netapp_options: {}     # optional additional Cinder NetApp options
 
 Cinder uses port 443 for HTTPS and port 80 for HTTP when you omit
-``server_port``. Use ``netapp_options`` for additional driver settings. The
-filter rejects keys that override managed settings such as credentials, protocol,
-driver, backend name, or ``nfs_shares_config``.
+``server_port``. For ``nfs`` backends, ``nfs_shares_config`` accepts NFS export
+entries (as a list or newline-separated string) rather than a file path;
+Atmosphere writes those entries into a Secret mounted at
+``/etc/cinder/nfs/<backend>``. Use ``netapp_options`` for additional driver
+settings. The filter rejects keys (case-insensitively) that override managed
+settings such as credentials, protocol, driver, backend name,
+``use_multipath_for_image_xfer``, or ``nfs_shares_config``.
 
 Prepare the Cinder volume hosts and every compute host for the chosen
 protocol before provisioning volumes. Configure iSCSI initiators and
