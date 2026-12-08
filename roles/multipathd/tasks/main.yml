@@ -35,16 +35,31 @@
   notify:
     - Reload "multipathd"
 
-- name: Read active multipath maps
-  ansible.builtin.command:
-    cmd: multipath -ll
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  register: _multipathd_active_maps
+- name: Inspect active multipath maps
   when:
     - multipathd_arrays | length > 0
     - multipathd_check_active_maps | bool
+  block:
+    - name: Read active multipath maps
+      ansible.builtin.command:
+        cmd: multipath -ll
+      changed_when: false
+      check_mode: false
+      register: _multipathd_active_maps
+  rescue:
+    # A new host may have no multipath configuration yet. Only proceed if
+    # device-mapper can independently confirm that no multipath maps exist.
+    - name: Confirm there are no active kernel multipath maps
+      ansible.builtin.command:
+        cmd: dmsetup ls --target multipath
+      environment:
+        LC_ALL: C
+      changed_when: false
+      check_mode: false
+      register: _multipathd_kernel_maps
+      failed_when: >-
+        _multipathd_kernel_maps.rc != 0 or
+        _multipathd_kernel_maps.stdout | trim not in ['', 'No devices found']
 
 - name: Check active multipath maps are allowed
   ansible.builtin.assert:
@@ -66,6 +81,7 @@
   when:
     - multipathd_arrays | length > 0
     - multipathd_check_active_maps | bool
+    - _multipathd_active_maps is succeeded
 
 - name: Install the configuration file
   ansible.builtin.template:

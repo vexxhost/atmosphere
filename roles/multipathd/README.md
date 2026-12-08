@@ -52,7 +52,9 @@ Validate volume attachment with every array used on a compute host.
 
 When `multipathd_arrays` is set, the role reads `multipath -ll` before writing
 the configuration and fails if an active map matches none of the selected
-profiles, so attached volumes from an omitted array are not cut off. The check
+profiles, so attached volumes from an omitted array are not cut off. If
+`multipath -ll` fails, the role continues only when `dmsetup ls --target multipath`
+confirms that the kernel has no multipath maps. The check
 only sees volumes attached during the run, so it does not replace listing every
 array. Maps whose WWID is in `multipathd_blacklist_wwids` are ignored. Set
 `multipathd_check_active_maps: false` only after detaching those volumes.

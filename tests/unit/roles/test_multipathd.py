@@ -487,6 +487,59 @@ def test_active_map_check_precedes_configuration():
     assert "multipath_unlisted_maps" in check["vars"]["_multipathd_unlisted_maps"]
 
 
+@pytest.mark.parametrize(
+    "rc,output,failed",
+    [
+        (0, "", False),
+        (0, "No devices found", False),
+        (0, "mpatha (253:0)", True),
+        (1, "", True),
+    ],
+)
+def test_failed_multipath_inspection_requires_empty_kernel_map_list(
+    tmp_path, monkeypatch, rc, output, failed
+):
+    tasks = yaml.safe_load((ROOT / "roles/multipathd/tasks/main.yml").read_text())
+    inspect = next(
+        task for task in tasks if task["name"] == "Inspect active multipath maps"
+    )
+    for name, script in {
+        "multipath": "exit 1",
+        "dmsetup": f"""[ "$*" = 'ls --target multipath' ] || exit 2
+echo {shlex.quote(output)}
+exit {rc}""",
+    }.items():
+        command = tmp_path / name
+        command.write_text(f"#!/bin/sh\n{script}\n")
+        command.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
+    play = {
+        "hosts": "localhost",
+        "gather_facts": False,
+        "vars": {
+            "multipathd_arrays": ["netapp_ontap"],
+            "multipathd_check_active_maps": True,
+        },
+        "tasks": [inspect],
+    }
+    playbook = tmp_path / "check.yml"
+    playbook.write_text(yaml.safe_dump([play]))
+    result = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("ansible-playbook")),
+            "-c",
+            "local",
+            "-i",
+            "localhost,",
+            str(playbook),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert (result.returncode != 0) is failed, result.stdout + result.stderr
+    assert "Confirm there are no active kernel multipath maps" in result.stdout
+
+
 def test_csi_preparation_skips_other_drivers():
     play = load_vars(DataLoader(), ROOT / "playbooks/csi.yml")[0]
     assert play["hosts"] == "controllers"

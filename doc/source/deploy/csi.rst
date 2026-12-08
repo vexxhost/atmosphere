@@ -121,10 +121,12 @@ Trident CSI driver by updating your Ansible inventory as follows:
 .. code-block:: yaml
 
     csi_driver: trident
-    multipathd_arrays: [netapp_ontap]
     trident_csi_management_lif: <FILL IN>
     trident_csi_username: <FILL IN>
     trident_csi_password: <FILL IN>
+
+For SAN backends, set ``multipathd_arrays`` separately in the host group
+inventory as shown in :ref:`trident-san-multipathing`.
 
 Use ``trident`` as the Atmosphere ``csi_driver`` value. The Kubernetes CSI
 provisioner remains ``csi.trident.netapp.io``, and the backend driver is
@@ -152,7 +154,6 @@ Kubernetes nodes with host HBA presentation and switch zoning already in place:
     csi_driver: trident
     trident_csi_storage_driver: ontap-san
     trident_csi_access_protocol: fc
-    multipathd_arrays: [netapp_ontap]
     trident_csi_management_lif: <FILL IN>
     trident_csi_username: <FILL IN>
     trident_csi_password: <FILL IN>
@@ -248,6 +249,8 @@ checked for duplicates. RHEL nodes require version 9 or later for NVMe/TCP.
 For Fibre Channel, host HBA presentation and switch zoning must be configured
 before deployment.
 
+.. _trident-san-multipathing:
+
 SAN multipathing
 ================
 
@@ -292,7 +295,9 @@ on existing hosts, check ``multipath -ll`` and ``multipath -v3 -d`` for local
 disks and each enabled array, and validate volume attachment on computes.
 When ``multipathd_arrays`` is set, the ``multipathd`` role also fails before
 changing the configuration if an active multipath map belongs to an array that
-is not listed. This check only covers volumes attached during the run, so it
+is not listed. If ``multipath -ll`` fails, the role proceeds only when
+device-mapper confirms that the host has no active multipath maps.
+This check only covers volumes attached during the run, so it
 does not replace listing every array the host uses.
 
 *********
