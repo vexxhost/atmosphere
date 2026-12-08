@@ -27,10 +27,10 @@ preserved; duplicate iSCSI IQNs or NVMe NQNs among controllers fail validation.
 For SAN backends, put `netapp_ontap` in each controller's `multipathd_arrays`
 inventory variable, alongside every other array the node uses, including the
 arrays used by Cinder, whose volume and backup services attach volumes on the
-controllers. The shared `multipathd`
-role allows only those array devices, protecting local disks without a
-per-host WWID inventory. The same inventory applies to CSI and standalone
-OpenStack runs. See `roles/multipathd/README.md` and the CSI deployment guide.
+controllers. The shared `multipathd` role allows only those array devices,
+protecting local disks without a per-host WWID inventory. The same inventory
+applies to CSI and standalone OpenStack runs. See `roles/multipathd/README.md`
+and the CSI deployment guide.
 
 When invoking this role directly, it prepares the hosts in the current play by
 default. To prepare a separate node play, use `tasks_from: prepare`; it performs
@@ -43,12 +43,12 @@ its configuration; the SAN inventory assertions still apply.
 The `trident / smoke` workflow job installs the role into a disposable Kind
 cluster using a custom namespace, a dummy backend, and
 `trident_csi_wait_for_backend: false`. It runs only when Trident-related files
-change. It checks installation readiness, the
-StorageClass, and the pinned images in controller pods and the Linux node
-DaemonSet. Host preparation is skipped because the runner is not a cluster
-node. Run it with
+change. It checks installation readiness, the StorageClass, and the pinned images
+in controller pods and the Linux node DaemonSet. Host preparation is skipped
+because the runner is not a cluster node. Run it with
 `ansible-playbook -i localhost, molecule/csi/trident-smoke.yml`.
 
-Volume creation, attachment and I/O require real ONTAP hardware. Before merging,
-validate an ONTAP LUN alongside a local disk using `multipath -ll` and
-`multipath -v3 -d`, and test Cinder attachment on a compute with a second array.
+Volume creation, attachment, and I/O require an ONTAP array. Before enabling
+array allow-listing on existing hosts, verify local disks and ONTAP LUNs with
+`multipath -ll` and `multipath -v3 -d`, and validate Cinder volume attachment on
+compute hosts that use other arrays.

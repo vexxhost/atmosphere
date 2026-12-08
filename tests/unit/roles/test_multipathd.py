@@ -538,6 +538,10 @@ exit {rc}""",
     )
     assert (result.returncode != 0) is failed, result.stdout + result.stderr
     assert "Confirm there are no active kernel multipath maps" in result.stdout
+    if failed:
+        assert "Unable to verify active multipath maps" in result.stdout
+        if output:
+            assert output in result.stdout
 
 
 def test_csi_preparation_skips_other_drivers():

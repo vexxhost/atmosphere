@@ -49,17 +49,35 @@
   rescue:
     # A new host may have no multipath configuration yet. Only proceed if
     # device-mapper can independently confirm that no multipath maps exist.
-    - name: Confirm there are no active kernel multipath maps
+    - name: Read active kernel multipath maps
       ansible.builtin.command:
         cmd: dmsetup ls --target multipath
       environment:
         LC_ALL: C
       changed_when: false
       check_mode: false
+      failed_when: false
       register: _multipathd_kernel_maps
-      failed_when: >-
-        _multipathd_kernel_maps.rc != 0 or
-        _multipathd_kernel_maps.stdout | trim not in ['', 'No devices found']
+
+    - name: Confirm there are no active kernel multipath maps
+      ansible.builtin.assert:
+        that:
+          - (_multipathd_kernel_maps.rc | default(-1)) == 0
+          - _multipathd_kernel_maps.stdout | default('') | trim in ['', 'No devices found']
+        fail_msg: >-
+          Unable to verify active multipath maps because "multipath -ll"
+          failed ({{ _multipathd_active_maps.stderr | default('') | trim or
+          _multipathd_active_maps.msg | default('') | trim or
+          'rc=' ~ (_multipathd_active_maps.rc | default('unknown')) }}) and
+          "dmsetup ls --target multipath" could not confirm that no kernel
+          multipath maps exist ({{ _multipathd_kernel_maps.stdout |
+          default('') | trim or _multipathd_kernel_maps.stderr |
+          default('') | trim or _multipathd_kernel_maps.msg |
+          default('') | trim or
+          'rc=' ~ (_multipathd_kernel_maps.rc | default('unknown')) }}).
+          Verify that every attached array is listed in multipathd_arrays, or
+          detach active multipath volumes and set multipathd_check_active_maps
+          to false.
 
 - name: Check active multipath maps are allowed
   ansible.builtin.assert:
