@@ -56,7 +56,7 @@ func TestHelmValues(t *testing.T) {
 		"octavia_housekeeping": "kata-clh",
 		"octavia_worker": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/octavia", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("octavia_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Octavia.Database)

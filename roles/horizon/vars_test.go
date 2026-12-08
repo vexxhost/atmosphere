@@ -54,7 +54,7 @@ func TestHelmValues(t *testing.T) {
 		"db_sync": "kata-clh",
 		"horizon_tests": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/horizon", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("horizon_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestAllPodsHaveRuntimeClass(t, vals)

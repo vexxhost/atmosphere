@@ -86,7 +86,7 @@ func TestHelmValues(t *testing.T) {
 		"neutron_server": "kata-clh",
 		"neutron_tests": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/neutron", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("neutron_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Neutron.Database)

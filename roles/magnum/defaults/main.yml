@@ -13,8 +13,7 @@
 # under the License.
 
 magnum_helm_release_name: magnum
-magnum_helm_chart_path: "../../charts/magnum/"
-magnum_helm_chart_ref: /usr/local/src/magnum
+magnum_helm_chart_ref: "oci://{{ atmosphere_images['magnum_helm_chart'] }}"
 
 magnum_helm_release_namespace: openstack
 magnum_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"

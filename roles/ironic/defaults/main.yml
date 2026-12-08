@@ -13,8 +13,7 @@
 # under the License.
 
 ironic_helm_release_name: ironic
-ironic_helm_chart_path: "../../charts/ironic/"
-ironic_helm_chart_ref: /usr/local/src/ironic
+ironic_helm_chart_ref: "oci://{{ atmosphere_images['ironic_helm_chart'] }}"
 
 ironic_helm_release_namespace: openstack
 ironic_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"

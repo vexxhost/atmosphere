@@ -60,7 +60,7 @@ func TestHelmValues(t *testing.T) {
 		"cinder_backup": "kata-clh",
 		"db_sync": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/cinder", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("cinder_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Cinder.Database)

@@ -1,9 +1,17 @@
 package openstack_helm
 
 import (
+	"bytes"
+	"fmt"
+	"strings"
+
 	"gopkg.in/yaml.v2"
+	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
+	"helm.sh/helm/v3/pkg/registry"
+
+	"github.com/vexxhost/atmosphere/internal/releasemanifest"
 )
 
 type HelmValues struct {
@@ -17,9 +25,9 @@ type PodRuntimeClassConfig map[string]string
 type PodMount map[string]interface{}
 
 type Pod struct {
-	PriorityClass PodPriorityClassConfig `yaml:"priorityClassName,omitempty"`
-	RuntimeClass  PodRuntimeClassConfig  `yaml:"runtimeClassName,omitempty"`
-	Mounts        map[string]PodMount    `yaml:"mounts,omitempty"`
+	PriorityClass    PodPriorityClassConfig    `yaml:"priorityClassName,omitempty"`
+	RuntimeClass     PodRuntimeClassConfig     `yaml:"runtimeClassName,omitempty"`
+	Mounts           map[string]PodMount       `yaml:"mounts,omitempty"`
 	AntiAffinityType PodAntiAffinityTypeConfig `yaml:"affinity.anti.type,omitempty"`
 }
 
@@ -70,8 +78,45 @@ func FromYAMLString(yamlString string) (*HelmValues, error) {
 	return FromYAML([]byte(yamlString))
 }
 
+func loadChart(name string) (*chart.Chart, error) {
+	if !strings.HasPrefix(name, "oci://") {
+		return loader.Load(name)
+	}
+
+	client, err := registry.NewClient()
+	if err != nil {
+		return nil, err
+	}
+
+	result, err := client.Pull(strings.TrimPrefix(name, "oci://"))
+	if err != nil {
+		return nil, err
+	}
+
+	return loader.LoadArchive(bytes.NewReader(result.Chart.Data))
+}
+
+func CoalescedHelmValuesFromImage(imageKey string, values *HelmValues) (*HelmValues, error) {
+	src, err := releasemanifest.LoadSource("../../roles/defaults/vars/main.yml", "../../roles/defaults/defaults/main.yml")
+	if err != nil {
+		return nil, err
+	}
+
+	raw, ok := src.Images[imageKey]
+	if !ok {
+		return nil, fmt.Errorf("image %q not found in roles/defaults/vars/main.yml", imageKey)
+	}
+
+	ref, err := releasemanifest.ParseReference(raw)
+	if err != nil {
+		return nil, err
+	}
+
+	return CoalescedHelmValues("oci://"+ref.String(), values)
+}
+
 func CoalescedHelmValues(name string, values *HelmValues) (*HelmValues, error) {
-	chart, err := loader.Load(name)
+	c, err := loadChart(name)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +126,7 @@ func CoalescedHelmValues(name string, values *HelmValues) (*HelmValues, error) {
 		return nil, err
 	}
 
-	mergedValues, err := chartutil.CoalesceValues(chart, releaseValues)
+	mergedValues, err := chartutil.CoalesceValues(c, releaseValues)
 	if err != nil {
 		return nil, err
 	}

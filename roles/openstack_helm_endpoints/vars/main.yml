@@ -12,27 +12,127 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 
-_openstack_helm_endpoints_ignore:
-  # The Ironic noVNC proxy is an internal service using chart defaults.
-  - baremetal_vnc_proxy
-  - ceph_mon
-  - ceph_object_store
-  - cloudwatch
-  - cluster_domain_suffix
-  - compute_novnc_vencrypt
-  - compute_spice_proxy
-  - fluentd
-  - ingress
-  - kube_dns
-  - ldap
-  - local_image_registry
-  - monitoring
-  - object_store
-  - oci_image_registry
-  - prometheus_rabbitmq_exporter
-  - volume
-  - volumev2
-  - share
+_openstack_helm_endpoints_charts:
+  barbican:
+    - identity
+    - key_manager
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+  cinder:
+    - identity
+    - image
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+    - volumev3
+  designate:
+    - dns
+    - identity
+    - mdns
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+    - powerdns
+  glance:
+    - dashboard
+    - identity
+    - image
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+  heat:
+    - cloudformation
+    - identity
+    - orchestration
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+  horizon:
+    - dashboard
+    - identity
+    - oslo_cache
+    - oslo_db
+  ironic:
+    - baremetal
+    - identity
+    - image
+    - network
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+  keystone:
+    - identity
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+  libvirt:
+    - libvirt_exporter
+  magnum:
+    - container_infra
+    - identity
+    - key_manager
+    - orchestration
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+  manila:
+    - identity
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+    - sharev2
+  memcached:
+    - oslo_cache
+  neutron:
+    - baremetal
+    - compute
+    - compute_metadata
+    - dns
+    - identity
+    - load_balancer
+    - network
+    - oslo_cache
+    - oslo_db
+    - oslo_messaging
+  nova:
+    - baremetal
+    - compute
+    - compute_metadata
+    - compute_novnc_proxy
+    - identity
+    - image
+    - network
+    - oslo_cache
+    - oslo_db
+    - oslo_db_api
+    - oslo_db_cell0
+    - oslo_messaging
+    - placement
+    - volumev3
+  octavia:
+    - identity
+    - load_balancer
+    - network
+    - oslo_cache
+    - oslo_db
+    - oslo_db_persistence
+    - oslo_messaging
+    - valkey
+  openvswitch: []
+  placement:
+    - identity
+    - oslo_cache
+    - oslo_db
+    - placement
+  staffeln:
+    - identity
+    - oslo_cache
+    - oslo_db
+    - staffeln
+  tempest:
+    - dashboard
+    - identity
 
 _openstack_helm_endpoints_oslo_db:
   oslo_db:

@@ -13,8 +13,7 @@
 # under the License.
 
 ceph_provisioners_helm_release_name: ceph-provisioners
-ceph_provisioners_helm_chart_path: "../../charts/ceph-provisioners/"
-ceph_provisioners_helm_chart_ref: /usr/local/src/ceph-provisioners
+ceph_provisioners_helm_chart_ref: "oci://{{ atmosphere_images['ceph_provisioners_helm_chart'] }}"
 
 ceph_provisioners_helm_release_namespace: openstack
 ceph_provisioners_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"

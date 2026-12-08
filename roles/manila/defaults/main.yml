@@ -13,8 +13,7 @@
 # under the License.
 
 manila_helm_release_name: manila
-manila_helm_chart_path: "../../charts/manila/"
-manila_helm_chart_ref: /usr/local/src/manila
+manila_helm_chart_ref: "oci://{{ atmosphere_images['manila_helm_chart'] }}"
 
 manila_helm_release_namespace: openstack
 manila_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
