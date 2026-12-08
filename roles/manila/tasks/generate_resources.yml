@@ -51,9 +51,37 @@
     port_range_min: "{{ item }}"
     port_range_max: "{{ item }}"
   loop:
-    - 22
     - 111
     - 2049
+
+- name: Remove SSH rule from generic share driver security group
+  openstack.cloud.security_group_rule:
+    cloud: atmosphere
+    security_group: "{{ _manila_service_security_group.id }}"
+    direction: ingress
+    ethertype: IPv4
+    protocol: tcp
+    project: service
+    port_range_min: 22
+    port_range_max: 22
+    remote_ip_prefix: "{{ _manila_ssh_rules[0].remote_ip_prefix | default(omit, true) }}"
+    state: absent
+  vars:
+    _manila_ssh_rules: >-
+      {{
+        (_manila_service_security_group.secgroup | default({})).security_group_rules | default([])
+        | selectattr('direction', 'equalto', 'ingress')
+        | selectattr('ethertype', 'equalto', 'IPv4')
+        | selectattr('protocol', 'equalto', 'tcp')
+        | selectattr('port_range_min', 'equalto', 22)
+        | selectattr('port_range_max', 'equalto', 22)
+        | list
+      }}
+  when:
+    - _manila_ssh_rules | length == 1
+    - (_manila_ssh_rules[0].remote_ip_prefix | default(none)) in [none, '0.0.0.0/0']
+    - (_manila_ssh_rules[0].remote_group_id | default(none)) is none
+    - (_manila_ssh_rules[0].remote_address_group_id | default(none)) is none
 
 - name: Create generic share driver security group icmp rules
   openstack.cloud.security_group_rule:
