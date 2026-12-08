@@ -28,8 +28,12 @@ __cinder_helm_values:
           volumeMounts:
             - name: cinder-tmp
               mountPath: /var/lib/cinder/tmp
+            - name: cinder-mnt
+              mountPath: /var/lib/cinder/mnt
           volumes:
             - name: cinder-tmp
+              emptyDir: {}
+            - name: cinder-mnt
               emptyDir: {}
     security_context:
       cinder_volume:
