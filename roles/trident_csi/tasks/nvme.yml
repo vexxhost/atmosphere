@@ -7,6 +7,7 @@
     cmd: modinfo nvme-tcp
   changed_when: false
   failed_when: false
+  check_mode: false
   register: _trident_csi_nvme_tcp_module
 
 - name: Install additional NVMe TCP kernel modules
@@ -47,8 +48,13 @@
   register: _trident_csi_hostnqn_content
   when: _trident_csi_hostnqn_file.stat.exists
 
+- name: Record whether NVMe host NQN is missing
+  ansible.builtin.set_fact:
+    _trident_csi_hostnqn_missing: >-
+      {{ (_trident_csi_hostnqn_content.content | default('') | b64decode | trim | length) == 0 }}
+
 - name: Configure missing NVMe host NQN
-  when: (_trident_csi_hostnqn_content.content | default('') | b64decode | trim | length) == 0
+  when: _trident_csi_hostnqn_missing | bool
   block:
     - name: Generate NVMe host NQN
       ansible.builtin.command:
@@ -71,18 +77,22 @@
         owner: root
         group: root
         mode: "0644"
+      when: not ansible_check_mode
 
-- name: Read configured NVMe host NQN
-  ansible.builtin.slurp:
-    src: "{{ trident_csi_nvme_hostnqn_path }}"
-  register: _trident_csi_hostnqn_content
+- name: Verify configured NVMe host NQN
+  when: not (ansible_check_mode and (_trident_csi_hostnqn_missing | bool))
+  block:
+    - name: Read configured NVMe host NQN
+      ansible.builtin.slurp:
+        src: "{{ trident_csi_nvme_hostnqn_path }}"
+      register: _trident_csi_hostnqn_content
 
-- name: Record NVMe host NQN
-  ansible.builtin.set_fact:
-    _trident_csi_nvme_hostnqn: "{{ _trident_csi_hostnqn_content.content | b64decode | trim }}"
+    - name: Record NVMe host NQN
+      ansible.builtin.set_fact:
+        _trident_csi_nvme_hostnqn: "{{ _trident_csi_hostnqn_content.content | b64decode | trim }}"
 
-- name: Validate NVMe host NQN
-  ansible.builtin.assert:
-    that:
-      - _trident_csi_nvme_hostnqn is match('^nqn\.[^\s]+$')
-    fail_msg: "Expected one nonempty NQN in {{ trident_csi_nvme_hostnqn_path }}."
+    - name: Validate NVMe host NQN
+      ansible.builtin.assert:
+        that:
+          - _trident_csi_nvme_hostnqn is match('^nqn\.[^\s]+$')
+        fail_msg: "Expected one nonempty NQN in {{ trident_csi_nvme_hostnqn_path }}."

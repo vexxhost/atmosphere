@@ -1,11 +1,14 @@
 # {{ ansible_managed }}
+{% set _find_multipaths = 'yes' if multipathd_find_multipaths is sameas true else ('no' if multipathd_find_multipaths is sameas false else multipathd_find_multipaths | string) %}
 
 defaults {
     user_friendly_names {{ multipathd_user_friendly_names | bool | ternary('yes', 'no') }}
-    find_multipaths {{ multipathd_find_multipaths }}
+    find_multipaths {{ _find_multipaths }}
 }
 
 devices {
+    # NVMe-oF uses kernel native multipathing by default; this stanza applies
+    # only if an NVMe transport is added to multipathd_allowed_protocols.
     device {
         vendor                      "NVME"
         product                     "Pure Storage FlashArray"

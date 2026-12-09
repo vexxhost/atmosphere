@@ -18,13 +18,14 @@
 
 - name: Validate Trident CSI configuration
   ansible.builtin.assert:
+    quiet: true
     that:
-      - trident_csi_management_lif is defined
-      - trident_csi_username is defined
-      - trident_csi_password is defined
+      - trident_csi_management_lif is defined and trident_csi_management_lif is not none and (trident_csi_management_lif | string | trim | length) > 0
+      - trident_csi_username is defined and trident_csi_username is not none and (trident_csi_username | string | trim | length) > 0
+      - trident_csi_password is defined and trident_csi_password is not none and (trident_csi_password | string | trim | length) > 0
     fail_msg: >-
-      Trident CSI requires trident_csi_management_lif, trident_csi_username
-      and trident_csi_password.
+      Trident CSI requires non-empty trident_csi_management_lif,
+      trident_csi_username, and trident_csi_password.
 
 - name: Prepare Trident host services
   ansible.builtin.import_tasks: hosts.yml
@@ -34,6 +35,9 @@
   run_once: true
   ansible.builtin.include_role:
     name: vexxhost.kubernetes.upload_helm_chart
+    apply:
+      tags:
+        - csi
   vars:
     upload_helm_chart_src: "{{ trident_csi_helm_chart_path }}"
     upload_helm_chart_dest: "{{ trident_csi_helm_chart_ref }}"
@@ -110,8 +114,8 @@
         namespace: "{{ trident_csi_namespace }}"
       type: Opaque
       stringData:
-        username: "{{ trident_csi_username }}"
-        password: "{{ trident_csi_password }}"
+        username: "{{ trident_csi_username | string }}"
+        password: "{{ trident_csi_password | string }}"
 
 - name: Create Trident backend
   run_once: true

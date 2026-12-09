@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, ClassVar, Literal, Union
+from typing import Annotated, Any, Literal, Union
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -152,14 +152,17 @@ class _HostAttachedVolumeBackend(_StrictBase):
     graph) shared by all non-Ceph volume backends.
     """
 
-    uses_multipath: ClassVar[bool] = False
-
     _NON_CEPH_INIT_JOBS: list[str] = [
         "cinder-db-sync",
         "cinder-ks-user",
         "cinder-ks-endpoints",
         "cinder-rabbit-init",
     ]
+
+    @property
+    def uses_multipath(self) -> bool:
+        """Whether Nova should enable libvirt volume_use_multipath for this backend."""
+        return False
 
     def amend_cinder(self, result: HelmValues, name: str) -> None:
         """Apply common non-Ceph Cinder amendments."""
@@ -265,13 +268,15 @@ class VolumeBackendRbdEc(ErasureCodedRbdPoolSpec, LibvirtSecretSpec):
 class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
     """Dell PowerStore volume backend."""
 
-    uses_multipath: ClassVar[bool] = True
-
     type: Literal["powerstore"]
     address: str = Field(description="Management address (IP or hostname).")
     username: str = Field(description="Username credential.")
     password: str = Field(description="Password credential.")
     protocol: Literal["fc", "iscsi"] = Field(description="Transport protocol.")
+
+    @property
+    def uses_multipath(self) -> bool:
+        return True
 
     def cinder_backend_config(self, name: str) -> dict[str, Any]:
         """Generate Cinder backend config for PowerStore."""
@@ -408,6 +413,10 @@ class VolumeBackendNetApp(_HostAttachedVolumeBackend):
         }
         return config | self.netapp_options
 
+    @property
+    def uses_multipath(self) -> bool:
+        return self.protocol in ("iscsi", "fc")
+
     def amend_cinder(self, result: HelmValues, name: str) -> None:
         """Amend Cinder Helm values for a NetApp ONTAP volume backend."""
         super().amend_cinder(result, name)
@@ -419,11 +428,13 @@ class VolumeBackendNetApp(_HostAttachedVolumeBackend):
 class _VolumeBackendPureBase(_HostAttachedVolumeBackend):
     """Pure Storage FlashArray volume backend."""
 
-    uses_multipath: ClassVar[bool] = True
-
     type: Literal["pure"]
     address: str = Field(description="Management address (IP or hostname).")
     api_token: str = Field(description="API token.")
+
+    @property
+    def uses_multipath(self) -> bool:
+        return True
 
     @property
     def cinder_driver(self) -> str:
@@ -554,8 +565,6 @@ class VolumeBackendStorpool(_HostAttachedVolumeBackend):
 class _VolumeBackendNimbleBase(_HostAttachedVolumeBackend):
     """HPE Nimble Storage volume backend."""
 
-    uses_multipath: ClassVar[bool] = True
-
     type: Literal["nimble"]
     address: str = Field(description="Management address (IP or hostname).")
     username: str = Field(description="Username credential.")
@@ -564,6 +573,10 @@ class _VolumeBackendNimbleBase(_HostAttachedVolumeBackend):
         default="*",
         description="Subnet label used by the HPE Nimble driver.",
     )
+
+    @property
+    def uses_multipath(self) -> bool:
+        return True
 
     @property
     def cinder_driver(self) -> str:

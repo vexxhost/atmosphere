@@ -79,8 +79,8 @@ jobs:
       - name: Run Python unit tests
         run: |
           uv run --no-project --python 3.12 \
-            --with 'ansible-core>=2.15.9' --with pydantic --with typing-extensions --with pytest --with pytest-ansible --with pyyaml \
-            --with pyyaml --with 'pydantic>=2' \
+            --with 'ansible-core>=2.15.9' --with pytest --with pytest-ansible \
+            --with pyyaml --with 'pydantic>=2' --with typing-extensions \
             python -m pytest \
               tests/unit/plugins/filter/test_loki.py \
               tests/unit/plugins/filter/test_resolve_images.py \

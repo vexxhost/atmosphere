@@ -67,8 +67,8 @@ _trident_csi_storage_class_base_parameters:
 
 _trident_csi_storage_class_fs_type_parameters: >-
   {{
-    (trident_csi_fs_type | string | length > 0) |
-    ternary({'fsType': trident_csi_fs_type}, {})
+    ((trident_csi_fs_type | default('', true) | string | trim | length) > 0) |
+    ternary({'fsType': trident_csi_fs_type | default('', true) | string | trim}, {})
   }}
 
 _trident_csi_storage_class_parameters: >-

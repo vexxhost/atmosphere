@@ -50,21 +50,38 @@
       - trident_csi_access_protocol != 'nvme' or _trident_csi_backend_options.useREST | bool
     fail_msg: NVMe backends require useREST enabled.
 
+- name: Validate Trident data LIF setting
+  ansible.builtin.assert:
+    that:
+      - >-
+        trident_csi_storage_driver not in trident_csi_san_storage_drivers or
+        (trident_csi_data_lif | default('', true) | string | trim | length) == 0
+    fail_msg: >-
+      Do not set trident_csi_data_lif for SAN backends; it is only used for
+      NAS backends.
+
 - name: Validate Trident SAN multipath configuration
   ansible.builtin.assert:
     that:
-      - (multipathd_find_multipaths | default('no') | string) == 'no'
       - >-
-        _trident_csi_required_multipath_protocol in
-        (multipathd_allowed_protocols | default(['scsi:fcp', 'scsi:iscsi']))
+        (multipathd_find_multipaths | default('no') is sameas false) or
+        ((multipathd_find_multipaths | default('no') | string) == 'no')
+      - >-
+        _trident_csi_allowed_protocols is sequence and
+        _trident_csi_allowed_protocols is not string and
+        _trident_csi_allowed_protocols is not mapping
+      - _trident_csi_required_multipath_protocol in _trident_csi_allowed_protocols
     fail_msg: >-
       Trident {{ trident_csi_access_protocol }} requires
       multipathd_find_multipaths: "no" and
       "{{ _trident_csi_required_multipath_protocol }}" in
       multipathd_allowed_protocols.
   vars:
+    _trident_csi_allowed_protocols: >-
+      {{ multipathd_allowed_protocols | default(['scsi:fcp', 'scsi:iscsi']) }}
     _trident_csi_required_multipath_protocol: >-
       {{ 'scsi:fcp' if trident_csi_access_protocol == 'fc' else 'scsi:iscsi' }}
   when:
-    - trident_csi_storage_driver in trident_csi_san_storage_drivers
+    - trident_csi_configure_san | bool
     - trident_csi_access_protocol in ['iscsi', 'fc']
+    - trident_csi_configure_multipath | bool

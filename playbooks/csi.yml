@@ -23,7 +23,9 @@
   strategy: linear
   tasks:
     - name: Prepare Trident nodes
-      when: csi_driver | default('rbd') == 'trident'
+      when: >-
+        csi_driver | default('rbd') == 'trident' and
+        (trident_csi_prepare_hosts | default(true) | bool)
       tags:
         - csi
       block:
@@ -38,7 +40,8 @@
               tags:
                 - csi
 
-- hosts: controllers
+- name: Install CSI
+  hosts: controllers
   become: true
   vars:
     trident_csi_prepare_hosts: false

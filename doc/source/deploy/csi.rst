@@ -264,7 +264,8 @@ the protocol blacklist keeps ``multipathd`` away from NVMe namespaces.
 Use ``multipathd_blacklist_wwids`` to exclude individual LUN WWIDs if needed
 (for example, a single-path iSCSI boot disk). If another system manages
 multipath, set ``trident_csi_configure_multipath: false`` to skip writing
-``/etc/multipath.conf``.
+``/etc/multipath.conf`` during the CSI playbook; during full ``site.yml`` or
+``openstack.yml`` runs, also pass ``--skip-tags multipathd``.
 
 *********
 IBM Block

@@ -4,6 +4,7 @@
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from inspect import signature
@@ -152,22 +153,51 @@ def test_optional_wwid_exclusions():
 
 
 @pytest.mark.parametrize(
-    "protocols,valid",
+    "value, expected",
     [
-        (["scsi:fcp", "scsi:iscsi"], True),
-        ([], True),
-        ("scsi:iscsi", False),
-        ({"scsi:iscsi": True}, False),
+        ("no", "no"),
+        ("yes", "yes"),
+        (False, "no"),
+        (True, "yes"),
+        ("strict", "strict"),
     ],
 )
-def test_multipath_protocol_validation(protocols, valid):
+def test_find_multipaths_boolean_normalization(value, expected):
+    config = multipath_config({"multipathd_find_multipaths": value})
+    assert dict(config["defaults"])["find_multipaths"] == expected
+
+
+@pytest.mark.parametrize(
+    "overrides,valid",
+    [
+        ({"multipathd_allowed_protocols": ["scsi:fcp", "scsi:iscsi"]}, True),
+        ({"multipathd_allowed_protocols": []}, True),
+        ({"multipathd_allowed_protocols": [""]}, False),
+        ({"multipathd_allowed_protocols": ["   "]}, False),
+        ({"multipathd_allowed_protocols": "scsi:iscsi"}, False),
+        ({"multipathd_allowed_protocols": {"scsi:iscsi": True}}, False),
+        ({"multipathd_blacklist_wwids": ["3600508b1001c5e8f0000000000000001"]}, True),
+        ({"multipathd_blacklist_wwids": []}, True),
+        ({"multipathd_blacklist_wwids": "3600508b1001c5e8f0000000000000001"}, False),
+        ({"multipathd_blacklist_wwids": [""]}, False),
+        ({"multipathd_blacklist_wwids": {"wwid": True}}, False),
+        ({"multipathd_find_multipaths": False}, True),
+        ({"multipathd_find_multipaths": True}, True),
+        ({"multipathd_find_multipaths": "strict"}, True),
+        ({"multipathd_find_multipaths": "invalid"}, False),
+    ],
+)
+def test_multipath_config_validation(overrides, valid):
     tasks = load_vars(DataLoader(), ROOT / "roles/multipathd/tasks/main.yml")
-    validation = tasks[0]["ansible.builtin.assert"]["that"]
-    results = [
-        render("{{ " + condition + " }}", {"multipathd_allowed_protocols": protocols})
-        for condition in validation
-    ]
-    assert all(results) is valid
+    task = tasks[0]
+    validation = task["ansible.builtin.assert"]["that"]
+    assert (
+        all(
+            render("{{ " + condition + " }}", {**task.get("vars", {}), **overrides})
+            for condition in validation
+        )
+        is valid
+    )
 
 
 def trident_templar(overrides=None):
@@ -203,8 +233,12 @@ def trident_templar(overrides=None):
     "overrides,valid",
     [
         ({}, True),
+        ({"multipathd_find_multipaths": False}, True),
+        ({"multipathd_find_multipaths": True}, False),
         ({"trident_csi_access_protocol": "fc"}, True),
         ({"multipathd_allowed_protocols": []}, False),
+        ({"multipathd_allowed_protocols": None}, False),
+        ({"multipathd_allowed_protocols": "scsi:iscsi"}, False),
         ({"multipathd_allowed_protocols": ["scsi:fcp"]}, False),
         (
             {
@@ -228,6 +262,7 @@ def test_trident_san_multipath_validation(overrides, valid):
     task = next(
         t for t in tasks if t["name"] == "Validate Trident SAN multipath configuration"
     )
+    assert "trident_csi_configure_multipath | bool" in task["when"]
     templar = trident_templar({**task.get("vars", {}), **overrides})
     validation = task["ansible.builtin.assert"]["that"]
     assert (
@@ -237,6 +272,72 @@ def test_trident_san_multipath_validation(overrides, valid):
         )
         is valid
     )
+
+
+@pytest.mark.parametrize(
+    "overrides,valid",
+    [
+        ({}, True),
+        ({"trident_csi_data_lif": "192.0.2.20"}, False),
+        (
+            {
+                "trident_csi_storage_driver": "ontap-nas",
+                "trident_csi_access_protocol": "nfs",
+                "trident_csi_data_lif": "192.0.2.20",
+            },
+            True,
+        ),
+    ],
+)
+def test_trident_data_lif_validation(overrides, valid):
+    tasks = load_vars(DataLoader(), ROOT / "roles/trident_csi/tasks/validate.yml")
+    task = next(t for t in tasks if t["name"] == "Validate Trident data LIF setting")
+    templar = trident_templar(overrides)
+    validation = task["ansible.builtin.assert"]["that"]
+    assert (
+        all(
+            templar.template(trust_as_template("{{ " + condition + " }}"))
+            for condition in validation
+        )
+        is valid
+    )
+
+
+@pytest.mark.parametrize(
+    "overrides,valid",
+    [
+        ({}, True),
+        ({"trident_csi_management_lif": ""}, False),
+        ({"trident_csi_username": "   "}, False),
+        ({"trident_csi_password": None}, False),
+    ],
+)
+def test_trident_required_credentials_validation(overrides, valid):
+    tasks = load_vars(DataLoader(), ROOT / "roles/trident_csi/tasks/main.yml")
+    task = next(t for t in tasks if t["name"] == "Validate Trident CSI configuration")
+    templar = trident_templar(overrides)
+    validation = task["ansible.builtin.assert"]["that"]
+    assert (
+        all(
+            templar.template(trust_as_template("{{ " + condition + " }}"))
+            for condition in validation
+        )
+        is valid
+    )
+
+
+def test_trident_include_roles_preserve_csi_tag():
+    hosts_tasks = load_vars(DataLoader(), ROOT / "roles/trident_csi/tasks/hosts.yml")
+    multipath_task = next(
+        t for t in hosts_tasks if t["name"] == "Configure Trident SAN multipathing"
+    )
+    assert "csi" in multipath_task["ansible.builtin.include_role"]["apply"]["tags"]
+
+    main_tasks = load_vars(DataLoader(), ROOT / "roles/trident_csi/tasks/main.yml")
+    upload_task = next(
+        t for t in main_tasks if t["name"] == "Upload Trident operator Helm chart"
+    )
+    assert "csi" in upload_task["ansible.builtin.include_role"]["apply"]["tags"]
 
 
 @pytest.mark.parametrize(
@@ -428,6 +529,7 @@ def test_nvme_rejects_zapi(override):
 
 
 def test_operator_images_and_telemetry(tmp_path):
+    assert shutil.which("helm") is not None, "helm binary is required in PATH"
     templar = trident_templar({"trident_csi_namespace": "custom-trident"})
     options = templar.template(
         trust_as_template("{{ _trident_csi_orchestrator_options }}")
@@ -491,8 +593,41 @@ def test_csi_preparation_skips_other_drivers():
     assert play["hosts"] == "controllers"
     assert play["gather_facts"] is False
     (block,) = play["tasks"]
-    assert block["when"] == "csi_driver | default('rbd') == 'trident'"
+    assert "csi_driver | default('rbd') == 'trident'" in block["when"]
+    assert "trident_csi_prepare_hosts | default(true) | bool" in block["when"]
     assert "ansible.builtin.setup" in block["block"][0]
+
+
+@pytest.mark.parametrize("empty", [None, "", "   "])
+def test_trident_templates_omit_null_and_blank_optional_fields(empty):
+    templar = trident_templar(
+        {
+            "trident_csi_storage_driver": "ontap-nas",
+            "trident_csi_access_protocol": "nfs",
+            "trident_csi_data_lif": empty,
+            "trident_csi_svm": empty,
+            "trident_csi_storage_prefix": empty,
+            "trident_csi_fs_type": empty,
+        }
+    )
+    backend = yaml.safe_load(
+        templar.template(
+            trust_as_template(
+                (ROOT / "roles/trident_csi/templates/backend.yaml.j2").read_text()
+            )
+        )
+    )
+    assert "dataLIF" not in backend["spec"]
+    assert "svm" not in backend["spec"]
+    assert "storagePrefix" not in backend["spec"]
+    storageclass = yaml.safe_load(
+        templar.template(
+            trust_as_template(
+                (ROOT / "roles/trident_csi/templates/storageclass.yaml.j2").read_text()
+            )
+        )
+    )
+    assert storageclass["parameters"] == {"backendType": "ontap-nas"}
 
 
 def test_trident_runs_on_control_plane():
