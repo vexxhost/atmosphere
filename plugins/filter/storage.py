@@ -159,6 +159,11 @@ class _HostAttachedVolumeBackend(_StrictBase):
         "cinder-rabbit-init",
     ]
 
+    @property
+    def uses_multipath(self) -> bool:
+        """Whether Nova should enable libvirt volume_use_multipath for this backend."""
+        return False
+
     def amend_cinder(self, result: HelmValues, name: str) -> None:
         """Apply common non-Ceph Cinder amendments."""
         result.setdefault("storage", self.type)
@@ -269,6 +274,10 @@ class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
     password: str = Field(description="Password credential.")
     protocol: Literal["fc", "iscsi"] = Field(description="Transport protocol.")
 
+    @property
+    def uses_multipath(self) -> bool:
+        return True
+
     def cinder_backend_config(self, name: str) -> dict[str, Any]:
         """Generate Cinder backend config for PowerStore."""
         protocol_map = {"fc": "FC", "iscsi": "iSCSI"}
@@ -279,6 +288,7 @@ class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
             "san_login": self.username,
             "san_password": self.password,
             "storage_protocol": protocol_map[self.protocol],
+            "use_multipath_for_image_xfer": True,
         }
 
     def amend_cinder(self, result: HelmValues, name: str) -> None:
@@ -403,6 +413,10 @@ class VolumeBackendNetApp(_HostAttachedVolumeBackend):
         }
         return config | self.netapp_options
 
+    @property
+    def uses_multipath(self) -> bool:
+        return self.protocol in ("iscsi", "fc")
+
     def amend_cinder(self, result: HelmValues, name: str) -> None:
         """Amend Cinder Helm values for a NetApp ONTAP volume backend."""
         super().amend_cinder(result, name)
@@ -417,6 +431,10 @@ class _VolumeBackendPureBase(_HostAttachedVolumeBackend):
     type: Literal["pure"]
     address: str = Field(description="Management address (IP or hostname).")
     api_token: str = Field(description="API token.")
+
+    @property
+    def uses_multipath(self) -> bool:
+        return True
 
     @property
     def cinder_driver(self) -> str:
@@ -555,6 +573,10 @@ class _VolumeBackendNimbleBase(_HostAttachedVolumeBackend):
         default="*",
         description="Subnet label used by the HPE Nimble driver.",
     )
+
+    @property
+    def uses_multipath(self) -> bool:
+        return True
 
     @property
     def cinder_driver(self) -> str:
@@ -995,7 +1017,10 @@ def storage_to_nova_helm_values(raw: Any) -> HelmValues:
             if isinstance(backend, _HostAttachedVolumeBackend):
                 result.setdefault("conf", {})
                 result["conf"]["enable_iscsi"] = True
-                break
+                if backend.uses_multipath:
+                    result["conf"].setdefault("nova", {}).setdefault("libvirt", {})[
+                        "volume_use_multipath"
+                    ] = True
 
     return result
 
