@@ -31,19 +31,60 @@ magnum_clusterctl_config:
   images:
     cluster-api/cluster-api-controller:
       repository: "{{ atmosphere_images['cluster_api_controller'] | vexxhost.kubernetes.docker_image('prefix') }}"
-      tag: "{{ atmosphere_images['cluster_api_controller'] | vexxhost.kubernetes.docker_image('tag') }}"
+      name: "{{ atmosphere_images['cluster_api_controller'] | vexxhost.kubernetes.docker_image('path') | basename }}"
+      tag: >-
+        {{ [(atmosphere_images['cluster_api_controller'] | vexxhost.kubernetes.docker_image('tag'))
+            or ('pinned' if (atmosphere_images['cluster_api_controller'] | vexxhost.kubernetes.docker_image('digest')) else ''),
+            atmosphere_images['cluster_api_controller'] | vexxhost.kubernetes.docker_image('digest')]
+           | select | join('@') }}
     bootstrap-kubeadm/kubeadm-bootstrap-controller:
       repository: "{{ atmosphere_images['cluster_api_kubeadm_bootstrap_controller'] | vexxhost.kubernetes.docker_image('prefix') }}"
-      tag: "{{ atmosphere_images['cluster_api_kubeadm_bootstrap_controller'] | vexxhost.kubernetes.docker_image('tag') }}"
+      name: "{{ atmosphere_images['cluster_api_kubeadm_bootstrap_controller'] | vexxhost.kubernetes.docker_image('path') | basename }}"
+      tag: >-
+        {{ [(atmosphere_images['cluster_api_kubeadm_bootstrap_controller'] | vexxhost.kubernetes.docker_image('tag'))
+            or ('pinned' if (atmosphere_images['cluster_api_kubeadm_bootstrap_controller'] | vexxhost.kubernetes.docker_image('digest')) else ''),
+            atmosphere_images['cluster_api_kubeadm_bootstrap_controller'] | vexxhost.kubernetes.docker_image('digest')]
+           | select | join('@') }}
     control-plane-kubeadm/kubeadm-control-plane-controller:
       repository: "{{ atmosphere_images['cluster_api_kubeadm_control_plane_controller'] | vexxhost.kubernetes.docker_image('prefix') }}"
-      tag: "{{ atmosphere_images['cluster_api_kubeadm_control_plane_controller'] | vexxhost.kubernetes.docker_image('tag') }}"
+      name: "{{ atmosphere_images['cluster_api_kubeadm_control_plane_controller'] | vexxhost.kubernetes.docker_image('path') | basename }}"
+      tag: >-
+        {{ [(atmosphere_images['cluster_api_kubeadm_control_plane_controller'] | vexxhost.kubernetes.docker_image('tag'))
+            or ('pinned' if (atmosphere_images['cluster_api_kubeadm_control_plane_controller'] | vexxhost.kubernetes.docker_image('digest')) else ''),
+            atmosphere_images['cluster_api_kubeadm_control_plane_controller'] | vexxhost.kubernetes.docker_image('digest')]
+           | select | join('@') }}
     infrastructure-openstack/capi-openstack-controller:
       repository: "{{ atmosphere_images['cluster_api_openstack_controller'] | vexxhost.kubernetes.docker_image('prefix') }}"
-      tag: "{{ atmosphere_images['cluster_api_openstack_controller'] | vexxhost.kubernetes.docker_image('tag') }}"
+      name: "{{ atmosphere_images['cluster_api_openstack_controller'] | vexxhost.kubernetes.docker_image('path') | basename }}"
+      tag: >-
+        {{ [(atmosphere_images['cluster_api_openstack_controller'] | vexxhost.kubernetes.docker_image('tag'))
+            or ('pinned' if (atmosphere_images['cluster_api_openstack_controller'] | vexxhost.kubernetes.docker_image('digest')) else ''),
+            atmosphere_images['cluster_api_openstack_controller'] | vexxhost.kubernetes.docker_image('digest')]
+           | select | join('@') }}
     addon-csr-approver/cluster-api-csr-approver:
       repository: "{{ atmosphere_images['cluster_api_csr_approver'] | vexxhost.kubernetes.docker_image('prefix') }}"
-      tag: "{{ atmosphere_images['cluster_api_csr_approver'] | vexxhost.kubernetes.docker_image('tag') }}"
+      name: "{{ atmosphere_images['cluster_api_csr_approver'] | vexxhost.kubernetes.docker_image('path') | basename }}"
+      tag: >-
+        {{ [(atmosphere_images['cluster_api_csr_approver'] | vexxhost.kubernetes.docker_image('tag'))
+            or ('pinned' if (atmosphere_images['cluster_api_csr_approver'] | vexxhost.kubernetes.docker_image('digest')) else ''),
+            atmosphere_images['cluster_api_csr_approver'] | vexxhost.kubernetes.docker_image('digest')]
+           | select | join('@') }}
+    addon-helm/cluster-api-helm-controller:
+      repository: "{{ atmosphere_images['cluster_api_helm_controller'] | vexxhost.kubernetes.docker_image('prefix') }}"
+      name: "{{ atmosphere_images['cluster_api_helm_controller'] | vexxhost.kubernetes.docker_image('path') | basename }}"
+      tag: >-
+        {{ [(atmosphere_images['cluster_api_helm_controller'] | vexxhost.kubernetes.docker_image('tag'))
+            or ('pinned' if (atmosphere_images['cluster_api_helm_controller'] | vexxhost.kubernetes.docker_image('digest')) else ''),
+            atmosphere_images['cluster_api_helm_controller'] | vexxhost.kubernetes.docker_image('digest')]
+           | select | join('@') }}
+    addon-cni/cluster-api-addon-provider-cni:
+      repository: "{{ atmosphere_images['cluster_api_addon_provider_cni'] | vexxhost.kubernetes.docker_image('prefix') }}"
+      name: "{{ atmosphere_images['cluster_api_addon_provider_cni'] | vexxhost.kubernetes.docker_image('path') | basename }}"
+      tag: >-
+        {{ [(atmosphere_images['cluster_api_addon_provider_cni'] | vexxhost.kubernetes.docker_image('tag'))
+            or ('pinned' if (atmosphere_images['cluster_api_addon_provider_cni'] | vexxhost.kubernetes.docker_image('digest')) else ''),
+            atmosphere_images['cluster_api_addon_provider_cni'] | vexxhost.kubernetes.docker_image('digest')]
+           | select | join('@') }}
 
 # List of images to load into OpenStack for Magnum
 magnum_image_container_format: bare
