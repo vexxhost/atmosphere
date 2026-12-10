@@ -33,6 +33,12 @@ _horizon_helm_values:
       server: 3
   conf:
     horizon:
+      local_settings_d:
+        _9999_atmosphere_heat_settings: |
+          OPENSTACK_HEAT_STACK = {
+              **globals().get('OPENSTACK_HEAT_STACK', {}),
+              'allowed_template_url_schemes': [],
+          }
       local_settings:
         config:
           disallow_iframe_embed: "True"
@@ -60,6 +66,7 @@ _horizon_helm_values:
         - magnum_ui
         - manila_ui
         - monitoring
+        - neutron_fwaas_dashboard
         - neutron_vpnaas_dashboard
         - octavia_dashboard
     rabbitmq:
