@@ -19,3 +19,23 @@ loki_helm_chart_ref: /usr/local/src/loki
 loki_helm_release_namespace: monitoring
 loki_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
 loki_helm_values: {}
+
+# Additional Loki alerting rules merged alongside the default ruleset
+# (`loki-alerting-rules`) inside the loki-alerting-rules ConfigMap managed by
+# the Loki Helm release. Set a ruleset key to `null` to omit it, wrap Go
+# template expressions in annotations with `!unsafe` or `{% raw %}`, and do not
+# combine this with `loki_helm_values.extraObjects`.
+#
+# loki_alert_rules:
+#   custom-rules:
+#     groups:
+#       - name: custom-loki-rules
+#         rules:
+#           - alert: ExampleAlert
+#             expr: 'count_over_time({app="example"} |= "error" [5m]) > 0'
+#             for: 5m
+#             labels:
+#               severity: warning
+#             annotations:
+#               summary: Example alert
+loki_alert_rules: {}
