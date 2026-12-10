@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    Preserve the default Loki alert rules when adding custom rules through
+    ``loki_alert_rules``. Define each custom ruleset as structured YAML under
+    its own key in ``loki_alert_rules`` so both default and custom rules remain
+    managed inside the Loki Helm release. Operators who previously added alert
+    rules by overriding ``loki_helm_values.extraObjects`` should remove that
+    override when migrating to ``loki_alert_rules``.
