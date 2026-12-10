@@ -24,6 +24,13 @@ _loki_default_alert_rules:
             annotations:
               summary: Nova Cell is not responding. It can cause port deletion in CAPI.
 
+          - alert: NeutronOVNACLNotSync
+            expr: 'count_over_time({pod_label_component="ovn-db-sync"} |= "ACLs to be added" [1m]) > 0'
+            labels:
+              severity: critical
+            annotations:
+              summary: Neutron OVN ACLs are out of sync and may permit unintended traffic.
+
 _loki_helm_values:
   deploymentMode: SingleBinary
   loki:
