@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    Updates OVN from ``v24.03.9-1`` to ``v24.03.9-2`` (``vexxhost/docker-ovn``
+    release ``v24.03.9-2``), with no OVN Northbound or Southbound database
+    schema changes. This release extends ``ls_in_dns_lookup`` in ``ovn-northd``
+    to skip ``dns_lookup()`` for packets entering through ``localnet`` ports
+    while preserving native OVN DNS resolution for ``external`` ports on their
+    active HA chassis, avoiding redundant ``pinctrl`` punts on bridged provider
+    networks and keeping inbound DNS traffic on the OVS kernel fast path.
