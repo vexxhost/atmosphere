@@ -32,8 +32,9 @@ images:
     ks_endpoints: docker.io/openstackhelm/heat:2024.1-ubuntu_jammy
     netoffload: ghcr.io/vexxhost/netoffload:v1.0.1
     neutron_server: docker.io/openstackhelm/neutron:2024.1-ubuntu_jammy
-    neutron_policy_server: docker.io/openstackhelm/neutron:2024.1-ubuntu_jammy
     neutron_rpc_server: docker.io/openstackhelm/neutron:2024.1-ubuntu_jammy
+    neutron_periodic_worker: docker.io/openstackhelm/neutron:2024.1-ubuntu_jammy
+    neutron_ovn_maintenance_worker: docker.io/openstackhelm/neutron:2024.1-ubuntu_jammy
     neutron_dhcp: docker.io/openstackhelm/neutron:2024.1-ubuntu_jammy
     neutron_metadata: docker.io/openstackhelm/neutron:2024.1-ubuntu_jammy
     neutron_ovn_metadata: docker.io/openstackhelm/neutron:2024.1-ubuntu_jammy
@@ -101,6 +102,12 @@ labels:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
   rpc_server:
+    node_selector_key: openstack-control-plane
+    node_selector_value: enabled
+  periodic_worker:
+    node_selector_key: openstack-control-plane
+    node_selector_value: enabled
+  ovn_maintenance_worker:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
   ironic_agent:
@@ -362,6 +369,32 @@ dependencies:
           service: oslo_cache
         - endpoint: internal
           service: identity
+    periodic_worker:
+      jobs:
+        - neutron-db-sync
+        - neutron-rabbit-init
+      services:
+        - endpoint: internal
+          service: oslo_db
+        - endpoint: internal
+          service: oslo_messaging
+        - endpoint: internal
+          service: oslo_cache
+        - endpoint: internal
+          service: identity
+    ovn_maintenance_worker:
+      jobs:
+        - neutron-db-sync
+        - neutron-rabbit-init
+      services:
+        - endpoint: internal
+          service: oslo_db
+        - endpoint: internal
+          service: oslo_messaging
+        - endpoint: internal
+          service: oslo_cache
+        - endpoint: internal
+          service: identity
     ironic_agent:
       jobs:
         - neutron-db-sync
@@ -389,8 +422,6 @@ dependencies:
           service: local_image_registry
 
 pod:
-  sidecars:
-    neutron_policy_server: false
   use_fqdn:
     neutron_agent: true
   probes:
@@ -655,14 +686,25 @@ pod:
         neutron_server:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
-        neutron_policy_server:
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
     neutron_rpc_server:
       pod:
         runAsUser: 42424
       container:
         neutron_rpc_server:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+    neutron_periodic_worker:
+      pod:
+        runAsUser: 42424
+      container:
+        neutron_periodic_worker:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+    neutron_ovn_maintenance_worker:
+      pod:
+        runAsUser: 42424
+      container:
+        neutron_ovn_maintenance_worker:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
     neutron_sriov_agent:
@@ -720,6 +762,16 @@ pod:
     neutron_rpc_server:
       init_container: null
       neutron_rpc_server:
+        volumeMounts:
+        volumes:
+    neutron_periodic_worker:
+      init_container: null
+      neutron_periodic_worker:
+        volumeMounts:
+        volumes:
+    neutron_ovn_maintenance_worker:
+      init_container: null
+      neutron_ovn_maintenance_worker:
         volumeMounts:
         volumes:
     neutron_dhcp_agent:
@@ -808,6 +860,8 @@ pod:
   replicas:
     server: 1
     rpc_server: 1
+    periodic_worker: 1
+    ovn_maintenance_worker: 1
     ironic_agent: 1
   lifecycle:
     upgrades:
@@ -862,6 +916,10 @@ pod:
       server:
         timeout: 30
       rpc_server:
+        timeout: 30
+      periodic_worker:
+        timeout: 30
+      ovn_maintenance_worker:
         timeout: 30
       ironic_agent:
         timeout: 30
@@ -952,13 +1010,20 @@ pod:
       limits:
         memory: "1024Mi"
         cpu: "2000m"
-    neutron_policy_server:
+    periodic_worker:
       requests:
         memory: "128Mi"
         cpu: "100m"
       limits:
-        memory: "256Mi"
-        cpu: "500m"
+        memory: "1024Mi"
+        cpu: "2000m"
+    ovn_maintenance_worker:
+      requests:
+        memory: "128Mi"
+        cpu: "100m"
+      limits:
+        memory: "1024Mi"
+        cpu: "2000m"
     ironic_agent:
       requests:
         memory: "128Mi"
@@ -1387,22 +1452,6 @@ conf:
       thunder-lock: true
       worker-reload-mercy: 80
       module: "neutron.wsgi.api:application"
-  neutron_policy_server_uwsgi:
-    uwsgi:
-      add-header: "Connection: close"
-      buffer-size: 65535
-      die-on-term: true
-      enable-threads: true
-      exit-on-reload: false
-      hook-master-start: unix_signal:15 gracefully_kill_them_all
-      lazy-apps: true
-      log-x-forwarded-for: true
-      master: true
-      procname-prefix-spaced: "neutron-policy-server:"
-      route-user-agent: '^kube-probe.* donotlog:'
-      thunder-lock: true
-      worker-reload-mercy: 80
-      wsgi-file: /var/lib/openstack/bin/neutron-policy-server-wsgi
   policy: {}
   api_audit_map:
     DEFAULT:
@@ -2168,6 +2217,7 @@ conf:
       #dhcp-option=3,10.10.10.1
       #dhcp-option-force=26,1450
 
+  neutron_fwaas: null
   neutron_vpnaas: null
   ovn_vpn_agent:
     DEFAULT:
@@ -2571,10 +2621,6 @@ endpoints:
         default: 9696
         public: 80
         service: 9696
-      policy_server:
-        default: 9697
-        public: 80
-        service: 9697
   load_balancer:
     name: octavia
     hosts:
@@ -2698,6 +2744,8 @@ manifests:
   deployment_ironic_agent: false
   deployment_server: true
   deployment_rpc_server: true
+  deployment_periodic_worker: false
+  deployment_ovn_maintenance_worker: false
   ingress_server: true
   job_bootstrap: true
   job_db_init: true

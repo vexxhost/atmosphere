@@ -12,6 +12,26 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 
+- name: Validate multipath configuration
+  ansible.builtin.assert:
+    that:
+      - multipathd_allowed_protocols is sequence and multipathd_allowed_protocols is not string and multipathd_allowed_protocols is not mapping
+      - multipathd_allowed_protocols | select('string') | map('trim') | reject('equalto', '') | list | length == multipathd_allowed_protocols | length
+      - multipathd_blacklist_wwids is sequence and multipathd_blacklist_wwids is not string and multipathd_blacklist_wwids is not mapping
+      - multipathd_blacklist_wwids | select('string') | map('trim') | reject('equalto', '') | list | length == multipathd_blacklist_wwids | length
+      - _multipathd_find_multipaths in ['no', 'yes', 'strict', 'greedy', 'smart']
+    fail_msg: >-
+      Set multipathd_allowed_protocols and multipathd_blacklist_wwids to lists
+      of non-empty strings, and multipathd_find_multipaths to one of no, yes,
+      strict, greedy, or smart.
+  vars:
+    _multipathd_find_multipaths: >-
+      {{
+        'yes' if multipathd_find_multipaths is sameas true else
+        ('no' if multipathd_find_multipaths is sameas false else
+         multipathd_find_multipaths | string)
+      }}
+
 - name: Add backports PPA
   ansible.builtin.apt_repository:
     repo: "{{ multipathd_repository }}"
@@ -40,4 +60,10 @@
     group: root
     mode: "0644"
   notify:
-    - Restart "multipathd"
+    - Reload "multipathd"
+
+- name: Enable multipathd
+  ansible.builtin.service:
+    name: multipathd
+    enabled: true
+    state: started

@@ -12,6 +12,18 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 
+_loki_default_alert_rules:
+  loki-alerting-rules:
+    groups:
+      - name: additional-loki-rules
+        rules:
+          - alert: NovaCellNotResponding
+            expr: 'count_over_time({pod_label_component="compute"} |= "not responding and hence is being omitted from the results" [1m]) > 0'
+            labels:
+              severity: critical
+            annotations:
+              summary: Nova Cell is not responding. It can cause port deletion in CAPI.
+
 _loki_helm_values:
   deploymentMode: SingleBinary
   loki:
@@ -102,14 +114,4 @@ _loki_helm_values:
         name: loki-alerting-rules
         labels:
           loki_rule: "atmosphere"
-      data:
-        loki-alerting-rules.yaml: |-
-          groups:
-            - name: additional-loki-rules
-              rules:
-                - alert: NovaCellNotResponding
-                  expr: 'count_over_time({pod_label_component="compute"} |= "not responding and hence is being omitted from the results" [1m]) > 0'
-                  labels:
-                    severity: critical
-                  annotations:
-                    summary: Nova Cell is not responding. It can cause port deletion in CAPI.
+      data: "{{ _loki_default_alert_rules | vexxhost.atmosphere.loki_alert_rules_to_configmap_data(overrides=loki_alert_rules) }}"
