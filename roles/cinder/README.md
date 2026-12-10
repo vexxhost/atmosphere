@@ -1,5 +1,11 @@
 # `cinder`
 
+## Policy defaults
+
+When Staffeln is enabled, project members can delete their project's backups
+that Staffeln does not manage. Administrators retain their existing access.
+Custom rules set through `cinder_helm_values.conf.policy` still apply.
+
 ## Operations
 
 ### Auditing orphan attachments
