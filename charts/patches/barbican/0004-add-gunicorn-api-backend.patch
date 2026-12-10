@@ -1,0 +1,130 @@
+diff --git a/barbican/templates/bin/_barbican.sh.tpl b/barbican/templates/bin/_barbican.sh.tpl
+index 21612f79..d86b2ccb 100644
+--- a/barbican/templates/bin/_barbican.sh.tpl
++++ b/barbican/templates/bin/_barbican.sh.tpl
+@@ -18,7 +18,12 @@ set -ex
+ COMMAND="${@:-start}"
+ 
+ function start () {
++{{- if eq "gunicorn" .Values.wsgi.backend }}
++  exec gunicorn --config /tmp/gunicorn.conf.py barbican.wsgi.api:application
++{{- end }}
++{{- if eq "uwsgi" .Values.wsgi.backend }}
+   exec uwsgi --ini /etc/barbican/barbican-api-uwsgi.ini
++{{- end }}
+ }
+ 
+ function stop () {
+diff --git a/barbican/templates/bin/_gunicorn.conf.py.tpl b/barbican/templates/bin/_gunicorn.conf.py.tpl
+new file mode 100644
+index 00000000..9af3cab4
+--- /dev/null
++++ b/barbican/templates/bin/_gunicorn.conf.py.tpl
+@@ -0,0 +1,20 @@
++#!/usr/bin/env python
++
++# Copyright (c) 2025 VEXXHOST, Inc.
++# SPDX-License-Identifier: Apache-2.0
++
++"""
++Gunicorn config file.
++References:
++* https://docs.gunicorn.org/en/stable/configure.html
++* https://docs.gunicorn.org/en/stable/settings.html
++"""
++
++{{- if .Values.wsgi.cpu_worker_ratio }}
++import multiprocessing
++workers = int(max(0, multiprocessing.cpu_count() * {{ .Values.wsgi.cpu_worker_ratio | float64 }}) + 1)
++{{- end }}
++
++preload_app = True
++graceful_timeout = 80
++reuse_port = True
+diff --git a/barbican/templates/configmap-bin.yaml b/barbican/templates/configmap-bin.yaml
+index 0b86060d..a1865431 100644
+--- a/barbican/templates/configmap-bin.yaml
++++ b/barbican/templates/configmap-bin.yaml
+@@ -48,4 +48,8 @@ data:
+ {{- include "helm-toolkit.scripts.rabbit_init" . | indent 4 }}
+   simple_crypto_kek_rewrap.py: |
+ {{ tuple "bin/_simple_crypto_kek_rewrap.py.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
++{{- if eq "gunicorn" .Values.wsgi.backend }}
++  gunicorn.conf.py: |
++{{ tuple "bin/_gunicorn.conf.py.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
++{{- end }}
+ {{- end }}
+diff --git a/barbican/templates/configmap-etc.yaml b/barbican/templates/configmap-etc.yaml
+index 2b9762e8..12612e10 100644
+--- a/barbican/templates/configmap-etc.yaml
++++ b/barbican/templates/configmap-etc.yaml
+@@ -97,6 +97,8 @@ data:
+   barbican-api-paste.ini: {{ include "helm-toolkit.utils.to_ini" .Values.conf.paste | b64enc }}
+   api_audit_map.conf: {{ include "helm-toolkit.utils.to_ini" .Values.conf.audit_map | b64enc }}
+   policy.yaml: {{ toYaml .Values.conf.policy | b64enc }}
++{{- if eq "uwsgi" .Values.wsgi.backend }}
+   barbican-api-uwsgi.ini: {{ include "helm-toolkit.utils.to_ini" .Values.conf.barbican_api_uwsgi | b64enc }}
++{{- end }}
+   old_keks: {{ index .Values.conf.simple_crypto_kek_rewrap "old_kek" | default "" | b64enc | quote }}
+ {{- end }}
+diff --git a/barbican/templates/deployment-api.yaml b/barbican/templates/deployment-api.yaml
+index 20b32b8a..b85184b1 100644
+--- a/barbican/templates/deployment-api.yaml
++++ b/barbican/templates/deployment-api.yaml
+@@ -71,6 +71,12 @@ spec:
+ {{- if or .Values.manifests.certificates .Values.tls.identity }}
+             - name: REQUESTS_CA_BUNDLE
+               value: "/etc/barbican/certs/ca.crt"
++{{- end }}
++{{- if eq "gunicorn" .Values.wsgi.backend }}
++            - name: PORT
++              value: "{{ tuple "key_manager" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}"
++            - name: GUNICORN_CMD_ARGS
++              value: "{{ .Values.wsgi.gunicorn_cmd_args | default "" }}"
+ {{- end }}
+           lifecycle:
+             preStop:
+@@ -91,10 +97,6 @@ spec:
+               mountPath: /tmp
+             - name: etcbarbican
+               mountPath: /etc/barbican
+-            - name: barbican-etc
+-              mountPath: /etc/barbican/barbican-api-uwsgi.ini
+-              subPath: barbican-api-uwsgi.ini
+-              readOnly: true
+             - name: barbican-etc
+               mountPath: /etc/barbican/barbican.conf
+               subPath: barbican.conf
+@@ -121,6 +123,18 @@ spec:
+               mountPath: /tmp/barbican.sh
+               subPath: barbican.sh
+               readOnly: true
++            {{- if eq "gunicorn" .Values.wsgi.backend }}
++            - name: barbican-bin
++              mountPath: /tmp/gunicorn.conf.py
++              subPath: gunicorn.conf.py
++              readOnly: true
++            {{- end }}
++            {{- if eq "uwsgi" .Values.wsgi.backend }}
++            - name: barbican-etc
++              mountPath: /etc/barbican/barbican-api-uwsgi.ini
++              subPath: barbican-api-uwsgi.ini
++              readOnly: true
++            {{- end }}
+ {{- dict "enabled" .Values.tls.oslo_db "name" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+ {{- dict "enabled" .Values.tls.identity "name" .Values.secrets.tls.key_manager.api.internal "path" "/etc/barbican/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+ {{- dict "enabled" $envAll.Values.tls.oslo_messaging "name" $envAll.Values.endpoints.oslo_messaging.auth.admin.secret.tls.internal "path" "/etc/rabbitmq/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+diff --git a/barbican/values.yaml b/barbican/values.yaml
+index 6357721f..2811c36a 100644
+--- a/barbican/values.yaml
++++ b/barbican/values.yaml
+@@ -708,6 +708,9 @@ tls:
+   oslo_messaging: false
+   oslo_db: false
+ 
++wsgi:
++  backend: uwsgi
++
+ manifests:
+   certificates: false
+   configmap_bin: true
