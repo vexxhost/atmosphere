@@ -1,0 +1,12 @@
+---
+security:
+  - |
+    Updated ``nova_compute_ssh`` to the Debian 13 (OpenSSH 10.0) image,
+    enabling post-quantum hybrid SSH key exchange
+    (``mlkem768x25519-sha256``) and AEAD ciphers by default while preserving
+    classical fallback for rolling upgrades.
+fixes:
+  - |
+    Removed ``dsa`` from Nova's ``network.ssh.key_types`` list so
+    ``nova-compute-ssh`` starts cleanly on OpenSSH 10.0, which removed DSA
+    key support.

@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal, Union
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing_extensions import Self
 
 DOCUMENTATION = """
@@ -22,6 +22,7 @@ DOCUMENTATION = """
 """
 
 HelmValues = dict[str, Any]
+_IniScalar = Union[bool, int, Annotated[float, Field(allow_inf_nan=False)], str]
 
 
 class _StrictBase(BaseModel):
@@ -158,6 +159,11 @@ class _HostAttachedVolumeBackend(_StrictBase):
         "cinder-rabbit-init",
     ]
 
+    @property
+    def uses_multipath(self) -> bool:
+        """Whether Nova should enable libvirt volume_use_multipath for this backend."""
+        return False
+
     def amend_cinder(self, result: HelmValues, name: str) -> None:
         """Apply common non-Ceph Cinder amendments."""
         result.setdefault("storage", self.type)
@@ -268,6 +274,10 @@ class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
     password: str = Field(description="Password credential.")
     protocol: Literal["fc", "iscsi"] = Field(description="Transport protocol.")
 
+    @property
+    def uses_multipath(self) -> bool:
+        return True
+
     def cinder_backend_config(self, name: str) -> dict[str, Any]:
         """Generate Cinder backend config for PowerStore."""
         protocol_map = {"fc": "FC", "iscsi": "iSCSI"}
@@ -278,6 +288,7 @@ class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
             "san_login": self.username,
             "san_password": self.password,
             "storage_protocol": protocol_map[self.protocol],
+            "use_multipath_for_image_xfer": True,
         }
 
     def amend_cinder(self, result: HelmValues, name: str) -> None:
@@ -286,12 +297,144 @@ class VolumeBackendPowerstore(_HostAttachedVolumeBackend):
         result["conf"]["backends"][name] = self.cinder_backend_config(name)
 
 
+class VolumeBackendNetApp(_HostAttachedVolumeBackend):
+    """NetApp ONTAP volume backend."""
+
+    type: Literal["netapp"]
+    protocol: Literal["iscsi", "fc", "nfs"] = Field(description="Storage protocol.")
+    address: str = Field(description="Cluster management address (IP or hostname).")
+    username: str = Field(description="Username credential.")
+    password: str = Field(description="Password credential.")
+    vserver: str = Field(description="ONTAP SVM name.")
+    transport_type: Literal["http", "https"] = Field(
+        default="https", description="Transport protocol for ONTAP management API."
+    )
+    server_port: int | None = Field(
+        default=None, ge=1, le=65535, description="ONTAP management API port."
+    )
+    nfs_shares_config: str | list[str] | None = Field(
+        default=None,
+        description="NFS shares content for NetApp NFS Cinder backends.",
+    )
+    use_multipath_for_image_xfer: bool = Field(
+        default=True,
+        description="Enable multipath for Cinder image transfers.",
+    )
+    netapp_options: dict[str, _IniScalar | list[_IniScalar]] = Field(
+        default_factory=dict,
+        description="Additional Cinder NetApp driver options.",
+    )
+
+    @field_validator("server_port", mode="before")
+    @classmethod
+    def _reject_bool_server_port(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("server_port must be an integer, not a boolean")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_options(self) -> Self:
+        if self.protocol == "nfs":
+            if self.nfs_shares_config is None:
+                raise ValueError("NetApp NFS backends require nfs_shares_config")
+            entries = (
+                [self.nfs_shares_config]
+                if isinstance(self.nfs_shares_config, str)
+                else self.nfs_shares_config
+            )
+            shares = [
+                line.strip()
+                for entry in entries
+                for line in entry.splitlines()
+                if line.strip()
+            ]
+            if not shares:
+                raise ValueError("NetApp NFS backends require nfs_shares_config")
+            self.nfs_shares_config = shares
+        elif self.nfs_shares_config is not None:
+            raise ValueError("nfs_shares_config is only valid for NetApp NFS backends")
+        seen_keys: dict[str, str] = {}
+        for key, value in self.netapp_options.items():
+            if (
+                not key
+                or key[0] in "#;"
+                or any(ch.isspace() or ch in "=:[]" for ch in key)
+            ):
+                raise ValueError(f"netapp_options contains invalid INI key: {key!r}")
+            lowered = key.lower()
+            if lowered in seen_keys:
+                raise ValueError(
+                    "netapp_options contains duplicate keys differing only in case: "
+                    f"{seen_keys[lowered]!r}, {key!r}"
+                )
+            seen_keys[lowered] = key
+            items = value if isinstance(value, list) else [value]
+            if any(
+                isinstance(item, str) and ("\n" in item or "\r" in item)
+                for item in items
+            ):
+                raise ValueError(
+                    f"netapp_options[{key!r}] cannot contain newline characters"
+                )
+        reserved = {key.lower() for key in self._typed_cinder_backend_config("")} | {
+            "nfs_shares_config_content"
+        }
+        collisions = [key for key in self.netapp_options if key.lower() in reserved]
+        if collisions:
+            raise ValueError(
+                "netapp_options cannot override managed options: "
+                + ", ".join(sorted(collisions))
+            )
+        return self
+
+    def _typed_cinder_backend_config(self, name: str) -> dict[str, Any]:
+        """Generate the NetApp options managed by the typed configuration."""
+        return {
+            "volume_backend_name": name,
+            "volume_driver": "cinder.volume.drivers.netapp.common.NetAppDriver",
+            "netapp_storage_family": "ontap_cluster",
+            "netapp_storage_protocol": self.protocol,
+            "netapp_server_hostname": self.address,
+            "netapp_server_port": self.server_port,
+            "netapp_login": self.username,
+            "netapp_password": self.password,
+            "netapp_vserver": self.vserver,
+            "netapp_transport_type": self.transport_type,
+            "use_multipath_for_image_xfer": self.use_multipath_for_image_xfer,
+            "nfs_shares_config": self.nfs_shares_config,
+        }
+
+    def cinder_backend_config(self, name: str) -> dict[str, Any]:
+        """Generate Cinder backend config for NetApp ONTAP."""
+        config = {
+            key: value
+            for key, value in self._typed_cinder_backend_config(name).items()
+            if value is not None
+        }
+        return config | self.netapp_options
+
+    @property
+    def uses_multipath(self) -> bool:
+        return self.protocol in ("iscsi", "fc")
+
+    def amend_cinder(self, result: HelmValues, name: str) -> None:
+        """Amend Cinder Helm values for a NetApp ONTAP volume backend."""
+        super().amend_cinder(result, name)
+        result["conf"]["backends"][name] = self.cinder_backend_config(name)
+        pod = result.setdefault("pod", {})
+        pod.setdefault("useHostNetwork", {})["volume"] = True
+
+
 class _VolumeBackendPureBase(_HostAttachedVolumeBackend):
     """Pure Storage FlashArray volume backend."""
 
     type: Literal["pure"]
     address: str = Field(description="Management address (IP or hostname).")
     api_token: str = Field(description="API token.")
+
+    @property
+    def uses_multipath(self) -> bool:
+        return True
 
     @property
     def cinder_driver(self) -> str:
@@ -432,6 +575,10 @@ class _VolumeBackendNimbleBase(_HostAttachedVolumeBackend):
     )
 
     @property
+    def uses_multipath(self) -> bool:
+        return True
+
+    @property
     def cinder_driver(self) -> str:
         raise NotImplementedError
 
@@ -491,6 +638,7 @@ VolumeBackend = Annotated[
         VolumeBackendRbd,
         VolumeBackendRbdEc,
         VolumeBackendPowerstore,
+        VolumeBackendNetApp,
         VolumeBackendPure,
         VolumeBackendStorpool,
         VolumeBackendNimble,
@@ -561,8 +709,11 @@ def _drop_none_backends(data: Any) -> Any:
         return data
     backends = data.get("backends")
     if isinstance(backends, dict):
-        data["backends"] = {
-            name: spec for name, spec in backends.items() if spec is not None
+        return {
+            **data,
+            "backends": {
+                name: spec for name, spec in backends.items() if spec is not None
+            },
         }
     return data
 
@@ -702,9 +853,56 @@ def _parse(raw: Any) -> StorageConfig:
     return StorageConfig.model_validate(raw)
 
 
+def storage_uses_ceph(raw: Any) -> bool:
+    """Return whether a storage configuration requires Ceph."""
+
+    storage = _parse(raw)
+    images = storage.images
+    volumes = storage.volumes
+
+    return any(
+        (
+            images is not None
+            and any(
+                isinstance(backend, ImageBackendRbd)
+                for backend in images.backends.values()
+            ),
+            volumes is not None
+            and any(
+                isinstance(backend, (VolumeBackendRbd, VolumeBackendRbdEc))
+                for backend in volumes.backends.values()
+            ),
+            isinstance(storage.backup, BackupBackendRbd),
+            isinstance(storage.ephemeral, EphemeralBackendRbd),
+        )
+    )
+
+
+# Backends defined in charts/cinder/values.yaml under conf.backends.
+# Only chart-default backend names should be emitted as ``None`` to mask them
+# in Helm: Helm deletes ``null`` keys present in chart defaults, whereas
+# ``null`` keys absent from chart defaults remain ``nil`` and break Cinder
+# chart templates that read ``$backend.nfs_shares_config``.
+_CINDER_CHART_DEFAULT_BACKENDS = frozenset({"rbd1"})
+
+
+def _masked_backend_names(raw: Any, section: str) -> list[str]:
+    """Return backend names explicitly set to ``None`` in raw input."""
+    if not isinstance(raw, dict):
+        return []
+    storage_section = raw.get(section)
+    if not isinstance(storage_section, dict):
+        return []
+    backends = storage_section.get("backends")
+    if not isinstance(backends, dict):
+        return []
+    return [name for name, backend in backends.items() if backend is None]
+
+
 def storage_to_cinder_helm_values(raw: Any) -> HelmValues:
     """Derive Cinder Helm values from atmosphere_storage."""
 
+    masked_backend_names = _masked_backend_names(raw, "volumes")
     storage = _parse(raw)
     volumes = storage.volumes
     backup = storage.backup
@@ -712,6 +910,10 @@ def storage_to_cinder_helm_values(raw: Any) -> HelmValues:
     backends_config = volumes.backends if volumes else {}
 
     result: HelmValues = {"conf": {"backends": {}, "cinder": {"DEFAULT": {}}}}
+
+    for name in masked_backend_names:
+        if name in _CINDER_CHART_DEFAULT_BACKENDS:
+            result["conf"]["backends"][name] = None
 
     for name, backend in backends_config.items():
         backend.amend_cinder(result, name)
@@ -815,7 +1017,10 @@ def storage_to_nova_helm_values(raw: Any) -> HelmValues:
             if isinstance(backend, _HostAttachedVolumeBackend):
                 result.setdefault("conf", {})
                 result["conf"]["enable_iscsi"] = True
-                break
+                if backend.uses_multipath:
+                    result["conf"].setdefault("nova", {}).setdefault("libvirt", {})[
+                        "volume_use_multipath"
+                    ] = True
 
     return result
 
@@ -897,6 +1102,7 @@ def storage_to_ceph_provisioners_helm_values(raw: Any) -> HelmValues:
 class FilterModule(object):
     def filters(self) -> dict[str, Any]:
         return {
+            "storage_uses_ceph": storage_uses_ceph,
             "storage_to_cinder_helm_values": storage_to_cinder_helm_values,
             "storage_to_glance_helm_values": storage_to_glance_helm_values,
             "storage_to_nova_helm_values": storage_to_nova_helm_values,

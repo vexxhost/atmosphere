@@ -10,6 +10,7 @@ from ansible_collections.vexxhost.atmosphere.plugins.filter.storage import (
     storage_to_glance_helm_values,
     storage_to_libvirt_helm_values,
     storage_to_nova_helm_values,
+    storage_uses_ceph,
 )
 from pydantic import ValidationError
 
@@ -76,6 +77,15 @@ _POWERSTORE_BACKEND = {
     "username": "admin",
     "password": "secret",
     "protocol": "iscsi",
+}
+
+_NETAPP_ISCSI_BACKEND = {
+    "type": "netapp",
+    "protocol": "iscsi",
+    "address": "10.0.0.10",
+    "username": "admin",
+    "password": "secret",
+    "vserver": "svm_cinder",
 }
 
 _PURE_ISCSI_BACKEND = {
@@ -342,6 +352,141 @@ class TestValidation:
                 }
             )
 
+    def test_netapp_rejects_nvme(self):
+        with pytest.raises(ValidationError) as exc:
+            StorageConfig.model_validate(
+                {
+                    "volumes": {
+                        "default": "netapp",
+                        "backends": {
+                            "netapp": {**_NETAPP_ISCSI_BACKEND, "protocol": "nvme"}
+                        },
+                    }
+                }
+            )
+        (error,) = exc.value.errors()
+        assert error["loc"][-1] == "protocol"
+        assert error["type"] == "literal_error"
+
+    @pytest.mark.parametrize("shares", [None, "", "   \n  ", [], [""]])
+    def test_netapp_nfs_requires_shares_config(self, shares):
+        backend = {**_NETAPP_ISCSI_BACKEND, "protocol": "nfs"}
+        if shares is not None:
+            backend["nfs_shares_config"] = shares
+        with pytest.raises(ValidationError, match="NetApp NFS backends require"):
+            StorageConfig.model_validate(
+                {
+                    "volumes": {
+                        "default": "netapp",
+                        "backends": {"netapp": backend},
+                    },
+                }
+            )
+
+    @pytest.mark.parametrize("protocol", ["iscsi", "fc"])
+    def test_netapp_non_nfs_rejects_shares_config(self, protocol):
+        with pytest.raises(ValidationError, match="only valid for NetApp NFS backends"):
+            StorageConfig.model_validate(
+                {
+                    "volumes": {
+                        "default": "netapp",
+                        "backends": {
+                            "netapp": {
+                                **_NETAPP_ISCSI_BACKEND,
+                                "protocol": protocol,
+                                "nfs_shares_config": ["10.0.0.20:/cinder"],
+                            },
+                        },
+                    },
+                }
+            )
+
+    @pytest.mark.parametrize("port", [-1, 0, 65536, True, False])
+    def test_netapp_rejects_invalid_server_port(self, port):
+        with pytest.raises(ValidationError):
+            StorageConfig.model_validate(
+                {
+                    "volumes": {
+                        "default": "netapp",
+                        "backends": {
+                            "netapp": {**_NETAPP_ISCSI_BACKEND, "server_port": port},
+                        },
+                    },
+                }
+            )
+
+    @pytest.mark.parametrize(
+        "option",
+        [
+            "volume_backend_name",
+            "volume_driver",
+            "netapp_storage_family",
+            "netapp_storage_protocol",
+            "netapp_server_hostname",
+            "netapp_server_port",
+            "NETAPP_SERVER_PORT",
+            "netapp_login",
+            "netapp_password",
+            "NetApp_Password",
+            "netapp_vserver",
+            "netapp_transport_type",
+            "use_multipath_for_image_xfer",
+            "nfs_shares_config",
+            "nfs_shares_config_content",
+            "NFS_SHARES_CONFIG_CONTENT",
+        ],
+    )
+    def test_netapp_options_cannot_override_managed_fields(self, option):
+        with pytest.raises(ValidationError, match="cannot override managed options"):
+            StorageConfig.model_validate(
+                {
+                    "volumes": {
+                        "default": "netapp",
+                        "backends": {
+                            "netapp": {
+                                **_NETAPP_ISCSI_BACKEND,
+                                "netapp_options": {option: "override"},
+                            },
+                        },
+                    },
+                }
+            )
+
+    @pytest.mark.parametrize(
+        "netapp_options",
+        [
+            {"netapp_lun_ostype": None},
+            {"netapp_lun_ostype": {"nested": "dict"}},
+            {"netapp_lun_ostype": [["nested"]]},
+            {"netapp_lun_ostype": "line1\nline2"},
+            {"netapp_lun_ostype": ["ok", "bad\nline"]},
+            {"bad=key": "value"},
+            {"": "value"},
+            {"netapp_password ": "hijacked"},
+            {" netapp_password": "hijacked"},
+            {"#comment": "value"},
+            {";comment": "value"},
+            {"netapp_lun_ostype": "linux", "NETAPP_LUN_OSTYPE": "windows"},
+            {"netapp_max_over_subscription_ratio": float("nan")},
+            {"netapp_max_over_subscription_ratio": float("inf")},
+        ],
+    )
+    def test_netapp_options_rejects_non_ini_safe_entries(self, netapp_options):
+        with pytest.raises(ValidationError):
+            StorageConfig.model_validate(
+                {
+                    "volumes": {
+                        "default": "netapp",
+                        "backends": {
+                            "netapp": {
+                                **_NETAPP_ISCSI_BACKEND,
+                                "netapp_options": netapp_options,
+                            },
+                        },
+                    },
+                }
+            )
+
     def test_erasure_coded_k_below_minimum_rejected(self):
         with pytest.raises(ValidationError):
             StorageConfig.model_validate(
@@ -390,6 +535,31 @@ class TestValidation:
 
 
 class TestStorageToCinderHelmValues:
+    @pytest.mark.parametrize(
+        "backend",
+        [
+            _POWERSTORE_BACKEND,
+            _PURE_ISCSI_BACKEND,
+            _NIMBLE_ISCSI_BACKEND,
+            _STORPOOL_BACKEND,
+        ],
+    )
+    def test_backend_masks_survive_repeated_rendering(self, backend):
+        storage = {
+            "volumes": {
+                "default": "external",
+                "backends": {"rbd1": None, "unused": None, "external": backend},
+            },
+            "backup": {"type": "none"},
+        }
+        for _ in range(2):
+            result = storage_to_cinder_helm_values(storage)
+            assert result["conf"]["backends"]["rbd1"] is None
+            assert "unused" not in result["conf"]["backends"]
+            assert result["conf"]["cinder"]["DEFAULT"]["enabled_backends"] == "external"
+        assert storage["volumes"]["backends"]["rbd1"] is None
+        assert storage["volumes"]["backends"]["unused"] is None
+
     def test_default_rbd(self):
         result = storage_to_cinder_helm_values(DEFAULT_STORAGE)
         assert result["storage"] == "ceph"
@@ -444,7 +614,8 @@ class TestStorageToCinderHelmValues:
 
         result = storage_to_cinder_helm_values(storage)
 
-        assert set(result["conf"]["backends"]) == {"ceph", "ecpool"}
+        assert set(result["conf"]["backends"]) == {"rbd1", "ceph", "ecpool"}
+        assert result["conf"]["backends"]["rbd1"] is None
         assert result["conf"]["cinder"]["DEFAULT"]["enabled_backends"] == "ceph,ecpool"
         assert result["conf"]["cinder"]["DEFAULT"]["default_volume_type"] == "ceph"
         assert result["ceph_client"]["internal_ceph_backend"] == "ceph"
@@ -608,6 +779,7 @@ class TestStorageToCinderHelmValues:
         assert backend["san_login"] == "admin"
         assert backend["san_password"] == "secret"
         assert backend["storage_protocol"] == "iSCSI"
+        assert backend["use_multipath_for_image_xfer"] is True
         assert result["conf"]["enable_iscsi"] is True
         assert result["manifests"]["job_storage_init"] is False
 
@@ -624,6 +796,177 @@ class TestStorageToCinderHelmValues:
         }
         result = storage_to_cinder_helm_values(storage)
         assert result["conf"]["backends"]["ps"]["storage_protocol"] == "FC"
+
+    def test_netapp_iscsi_backend(self):
+        storage = {
+            **DEFAULT_STORAGE,
+            "volumes": {
+                "default": "netapp",
+                "backends": {"netapp": _NETAPP_ISCSI_BACKEND},
+            },
+            "backup": {"type": "none"},
+        }
+        result = storage_to_cinder_helm_values(storage)
+
+        backend = result["conf"]["backends"]["netapp"]
+        assert (
+            backend["volume_driver"]
+            == "cinder.volume.drivers.netapp.common.NetAppDriver"
+        )
+        assert backend["netapp_storage_family"] == "ontap_cluster"
+        assert backend["netapp_storage_protocol"] == "iscsi"
+        assert backend["netapp_server_hostname"] == "10.0.0.10"
+        assert "netapp_server_port" not in backend
+        assert backend["netapp_login"] == "admin"
+        assert backend["netapp_password"] == "secret"
+        assert backend["netapp_vserver"] == "svm_cinder"
+        assert backend["netapp_transport_type"] == "https"
+        assert backend["use_multipath_for_image_xfer"] is True
+        assert result["conf"]["enable_iscsi"] is True
+        assert result["pod"]["useHostNetwork"] == {"volume": True}
+        assert "security_context" not in result["pod"]
+        assert result["manifests"]["job_storage_init"] is False
+
+    def test_netapp_fc_backend(self):
+        storage = {
+            **DEFAULT_STORAGE,
+            "volumes": {
+                "default": "netapp",
+                "backends": {
+                    "netapp": {
+                        **_NETAPP_ISCSI_BACKEND,
+                        "protocol": "fc",
+                        "transport_type": "http",
+                    },
+                },
+            },
+            "backup": {"type": "none"},
+        }
+        result = storage_to_cinder_helm_values(storage)
+
+        backend = result["conf"]["backends"]["netapp"]
+        assert backend["netapp_storage_protocol"] == "fc"
+        assert backend["netapp_transport_type"] == "http"
+        assert "netapp_server_port" not in backend
+        assert backend["use_multipath_for_image_xfer"] is True
+
+    @pytest.mark.parametrize(
+        ("shares_input", "expected_shares"),
+        [
+            (["10.0.0.20:/cinder"], ["10.0.0.20:/cinder"]),
+            ("10.0.0.20:/cinder", ["10.0.0.20:/cinder"]),
+            (
+                " 10.0.0.20:/cinder \n\n [fd00::2]:/cinder2 \n",
+                ["10.0.0.20:/cinder", "[fd00::2]:/cinder2"],
+            ),
+        ],
+    )
+    def test_netapp_nfs_backend_with_shares_config(self, shares_input, expected_shares):
+        storage = {
+            **DEFAULT_STORAGE,
+            "volumes": {
+                "default": "netapp",
+                "backends": {
+                    "netapp": {
+                        **_NETAPP_ISCSI_BACKEND,
+                        "protocol": "nfs",
+                        "nfs_shares_config": shares_input,
+                    },
+                },
+            },
+            "backup": {"type": "none"},
+        }
+        result = storage_to_cinder_helm_values(storage)
+
+        backend = result["conf"]["backends"]["netapp"]
+        assert backend["netapp_storage_protocol"] == "nfs"
+        assert backend["nfs_shares_config"] == expected_shares
+
+    def test_netapp_backend_custom_options(self):
+        storage = {
+            **DEFAULT_STORAGE,
+            "volumes": {
+                "default": "netapp",
+                "backends": {
+                    "netapp": {
+                        **_NETAPP_ISCSI_BACKEND,
+                        "transport_type": "http",
+                        "server_port": 8080,
+                        "use_multipath_for_image_xfer": False,
+                        "netapp_options": {
+                            "netapp_lun_space_reservation": "disabled",
+                            "netapp_lun_ostype": "linux",
+                            "netapp_api_trace_pattern": ".*",
+                            "netapp_max_over_subscription_ratio": 2.5,
+                            "netapp_copyoffload_tool_path": ["a", "b"],
+                            "netapp_disaggregated_platform": True,
+                            "netapp_lun_timeout": 30,
+                        },
+                    },
+                },
+            },
+            "backup": {"type": "none"},
+        }
+        result = storage_to_cinder_helm_values(storage)
+
+        backend = result["conf"]["backends"]["netapp"]
+        assert backend["netapp_storage_protocol"] == "iscsi"
+        assert backend["netapp_transport_type"] == "http"
+        assert backend["netapp_server_port"] == 8080
+        assert backend["use_multipath_for_image_xfer"] is False
+        assert backend["netapp_lun_space_reservation"] == "disabled"
+        assert backend["netapp_lun_ostype"] == "linux"
+        assert backend["netapp_api_trace_pattern"] == ".*"
+        assert backend["netapp_max_over_subscription_ratio"] == 2.5
+        assert backend["netapp_copyoffload_tool_path"] == ["a", "b"]
+        assert backend["netapp_disaggregated_platform"] is True
+        assert backend["netapp_lun_timeout"] == 30
+
+    @pytest.mark.parametrize("order", [("pure", "netapp"), ("netapp", "pure")])
+    def test_netapp_preserves_pure_pod_settings(self, order):
+        backends = {"netapp": _NETAPP_ISCSI_BACKEND, "pure": _PURE_ISCSI_BACKEND}
+        storage = {
+            "volumes": {
+                "default": "netapp",
+                "backends": {name: backends[name] for name in order},
+            }
+        }
+        pod = storage_to_cinder_helm_values(storage)["pod"]
+
+        assert pod["useHostNetwork"] == {"volume": True, "backup": True}
+        context = pod["security_context"]
+        assert context["cinder_volume"]["container"]["cinder_volume"] == {
+            "privileged": True,
+            "readOnlyRootFilesystem": True,
+        }
+        assert context["cinder_backup"]["container"]["cinder_backup"]["privileged"]
+
+    def test_netapp_with_rbd1_default_nulled_out(self):
+        storage = {
+            "images": {
+                "default": "cinder_store",
+                "backends": {
+                    "rbd1": None,
+                    "cinder_store": {"type": "cinder"},
+                },
+            },
+            "volumes": {
+                "default": "netapp1",
+                "backends": {
+                    "rbd1": None,
+                    "netapp1": _NETAPP_ISCSI_BACKEND,
+                },
+            },
+            "backup": {"type": "none"},
+            "ephemeral": {"type": "local"},
+        }
+        result = storage_to_cinder_helm_values(storage)
+
+        assert not result["conf"]["backends"].get("rbd1")
+        assert result["storage"] == "netapp"
+        assert result["conf"]["cinder"]["DEFAULT"]["enabled_backends"] == "netapp1"
+        assert result["conf"]["cinder"]["DEFAULT"]["default_volume_type"] == "netapp1"
+        assert result["manifests"]["job_storage_init"] is False
 
     def test_pure_iscsi_backend(self):
         storage = {
@@ -796,7 +1139,7 @@ class TestStorageToCinderHelmValues:
         }
         result = storage_to_cinder_helm_values(storage)
 
-        assert "rbd1" not in result["conf"]["backends"]
+        assert result["conf"]["backends"]["rbd1"] is None
         assert result["storage"] == "nimble"
         assert result["manifests"]["job_storage_init"] is False
         assert result["conf"]["enable_iscsi"] is True
@@ -1096,6 +1439,30 @@ class TestStorageToNovaHelmValues:
         result = storage_to_nova_helm_values(storage)
         assert result["conf"]["enable_iscsi"] is True
 
+    @pytest.mark.parametrize(
+        "backend",
+        [
+            _NETAPP_ISCSI_BACKEND,
+            {**_NETAPP_ISCSI_BACKEND, "protocol": "fc"},
+            {
+                **_NETAPP_ISCSI_BACKEND,
+                "protocol": "nfs",
+                "nfs_shares_config": ["10.0.0.20:/cinder"],
+            },
+        ],
+    )
+    def test_iscsi_from_netapp_volume_backend(self, backend):
+        storage = {
+            "ephemeral": {"type": "local"},
+            "volumes": {
+                "default": "netapp",
+                "backends": {"netapp": backend},
+            },
+        }
+        result = storage_to_nova_helm_values(storage)
+        assert result["conf"]["ceph"]["enabled"] is False
+        assert result["conf"]["enable_iscsi"] is True
+
     def test_rbd_volumes_no_iscsi(self):
         """RBD-only volumes do not set enable_iscsi."""
         result = storage_to_nova_helm_values(DEFAULT_STORAGE)
@@ -1115,6 +1482,7 @@ class TestStorageToNovaHelmValues:
         result = storage_to_nova_helm_values(storage)
         assert result["conf"]["ceph"]["enabled"] is True
         assert result["conf"]["nova"]["libvirt"]["images_type"] == "rbd"
+        assert result["conf"]["nova"]["libvirt"]["volume_use_multipath"] is True
         assert result["conf"]["enable_iscsi"] is True
 
     def test_local_ephemeral_with_non_ceph_volumes(self):
@@ -1129,7 +1497,100 @@ class TestStorageToNovaHelmValues:
         result = storage_to_nova_helm_values(storage)
         assert result["conf"]["ceph"]["enabled"] is False
         assert result["conf"]["nova"]["libvirt"]["images_type"] == "qcow2"
+        assert result["conf"]["nova"]["libvirt"]["volume_use_multipath"] is True
         assert result["conf"]["enable_iscsi"] is True
+
+    @pytest.mark.parametrize(
+        "backend",
+        [
+            _POWERSTORE_BACKEND,
+            _NETAPP_ISCSI_BACKEND,
+            {**_NETAPP_ISCSI_BACKEND, "protocol": "fc"},
+            _PURE_ISCSI_BACKEND,
+            {
+                "type": "pure",
+                "protocol": "nvme",
+                "address": "10.0.0.4",
+                "api_token": "nvme-token",
+            },
+            _NIMBLE_ISCSI_BACKEND,
+        ],
+    )
+    def test_san_volumes_enable_nova_multipath(self, backend):
+        storage = {
+            "ephemeral": {"type": "local"},
+            "volumes": {
+                "default": "san",
+                "backends": {"san": backend},
+            },
+        }
+        result = storage_to_nova_helm_values(storage)
+        assert result["conf"]["nova"]["libvirt"]["volume_use_multipath"] is True
+
+    def test_netapp_nfs_volumes_do_not_enable_nova_multipath(self):
+        storage = {
+            "ephemeral": {"type": "local"},
+            "volumes": {
+                "default": "netapp",
+                "backends": {
+                    "netapp": {
+                        **_NETAPP_ISCSI_BACKEND,
+                        "protocol": "nfs",
+                        "nfs_shares_config": ["10.0.0.20:/cinder"],
+                    },
+                },
+            },
+        }
+        result = storage_to_nova_helm_values(storage)
+        assert result["conf"]["enable_iscsi"] is True
+        assert "volume_use_multipath" not in result["conf"]["nova"]["libvirt"]
+
+    def test_storpool_volumes_do_not_enable_nova_multipath(self):
+        storage = {
+            "ephemeral": {"type": "local"},
+            "volumes": {
+                "default": "sp",
+                "backends": {"sp": _STORPOOL_BACKEND},
+            },
+        }
+        result = storage_to_nova_helm_values(storage)
+        assert result["conf"]["enable_iscsi"] is True
+        assert "volume_use_multipath" not in result["conf"]["nova"]["libvirt"]
+
+    def test_rbd_volumes_do_not_enable_nova_multipath(self):
+        result = storage_to_nova_helm_values(DEFAULT_STORAGE)
+        assert "volume_use_multipath" not in result["conf"]["nova"]["libvirt"]
+
+    @pytest.mark.parametrize(
+        ("first_backend", "second_backend"),
+        [
+            (_STORPOOL_BACKEND, _POWERSTORE_BACKEND),
+            (
+                {
+                    **_NETAPP_ISCSI_BACKEND,
+                    "protocol": "nfs",
+                    "nfs_shares_config": ["10.0.0.20:/cinder"],
+                },
+                _NETAPP_ISCSI_BACKEND,
+            ),
+        ],
+    )
+    def test_mixed_non_multipath_then_san_enables_nova_multipath(
+        self, first_backend, second_backend
+    ):
+        storage = {
+            "ephemeral": {"type": "local"},
+            "volumes": {
+                "default": "first",
+                "backends": {
+                    "first": first_backend,
+                    "second": second_backend,
+                },
+            },
+        }
+        result = storage_to_nova_helm_values(storage)
+        assert result["conf"]["enable_iscsi"] is True
+        assert result["conf"]["nova"]["libvirt"]["volume_use_multipath"] is True
 
 
 class TestStorageToLibvirtHelmValues:
@@ -1328,6 +1789,19 @@ class TestStorageToLibvirtHelmValues:
         # No cinder key because no ceph volume backends
         assert "cinder" not in result["conf"]["ceph"]
 
+    def test_netapp_volumes_no_ceph(self):
+        storage = {
+            "ephemeral": {"type": "local"},
+            "volumes": {
+                "default": "netapp",
+                "backends": {"netapp": _NETAPP_ISCSI_BACKEND},
+            },
+        }
+        result = storage_to_libvirt_helm_values(storage)
+        assert result["conf"]["ceph"]["enabled"] is False
+        assert "cinder" not in result["conf"]["ceph"]
+        assert "additional_users" not in result["conf"]["ceph"]
+
 
 class TestStorageToCephProvisionersHelmValues:
     def test_no_ec_backends(self):
@@ -1393,11 +1867,66 @@ class TestStorageToCephProvisionersHelmValues:
         )
 
 
+class TestStorageUsesCeph:
+    @pytest.mark.parametrize(
+        "storage, expected",
+        [
+            ({}, False),
+            (DEFAULT_STORAGE, True),
+            ({"images": DEFAULT_STORAGE["images"]}, True),
+            (
+                {
+                    "volumes": {
+                        "default": "rbd-ec",
+                        "backends": {"rbd-ec": _EC_BACKEND},
+                    }
+                },
+                True,
+            ),
+            ({"backup": DEFAULT_STORAGE["backup"]}, True),
+            ({"ephemeral": DEFAULT_STORAGE["ephemeral"]}, True),
+            (
+                {
+                    "images": {
+                        "default": "cinder",
+                        "backends": {"cinder": {"type": "cinder"}},
+                    },
+                    "volumes": {
+                        "default": "powerstore",
+                        "backends": {"powerstore": _POWERSTORE_BACKEND},
+                    },
+                    "backup": {"type": "none"},
+                    "ephemeral": {"type": "local"},
+                },
+                False,
+            ),
+            (
+                {
+                    "images": {
+                        "default": "cinder",
+                        "backends": {"cinder": {"type": "cinder"}},
+                    },
+                    "volumes": {
+                        "default": "netapp",
+                        "backends": {"netapp": _NETAPP_ISCSI_BACKEND},
+                    },
+                    "backup": {"type": "none"},
+                    "ephemeral": {"type": "local"},
+                },
+                False,
+            ),
+        ],
+    )
+    def test_detects_rbd_storage(self, storage, expected):
+        assert storage_uses_ceph(storage) is expected
+
+
 class TestFilterModule:
     def test_returns_all_filters(self):
         fm = FilterModule()
         filters = fm.filters()
         assert set(filters.keys()) == {
+            "storage_uses_ceph",
             "storage_to_cinder_helm_values",
             "storage_to_glance_helm_values",
             "storage_to_nova_helm_values",
