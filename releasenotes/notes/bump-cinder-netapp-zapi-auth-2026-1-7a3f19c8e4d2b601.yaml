@@ -1,0 +1,8 @@
+---
+fixes:
+  - The Cinder ``2026.1`` image has been updated to include the upstream NetApp
+    ONTAP ZAPI authentication fix (Launchpad bug 2153545, upstream commit
+    ``1bba1f92a7``), which migrates ``NaServer`` from ``urllib`` to
+    ``requests.Session`` with preemptive ``HTTPBasicAuth`` so credentials are
+    sent on the first ZAPI request, avoiding ONTAP's 401 challenge-response
+    loop and HTTP 302 redirects to SAML during driver startup.
