@@ -1,0 +1,9 @@
+---
+fixes:
+  - The Neutron ``2026.1`` image has been updated to include the upstream OVN
+    metadata port update race condition fix (Gerrit change 962463, Launchpad
+    bug 2125500), which locks the metadata port row with ``SELECT ... FOR
+    UPDATE`` and allocates or releases affected subnet addresses directly
+    through IPAM inside a single writer transaction so concurrent subnet
+    creation and bulk port provisioning do not overwrite fixed IPs on the OVN
+    metadata port.
