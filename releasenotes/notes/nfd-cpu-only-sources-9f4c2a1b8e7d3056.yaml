@@ -1,0 +1,12 @@
+---
+fixes:
+  - |
+    Restrict ``node-feature-discovery`` worker feature and label discovery to
+    the ``cpu`` source and limit published node labels via ``labelWhiteList``
+    to ``cpu-cpuid.HYPERVISOR`` by default. This prevents ``nfd-worker`` from
+    writing ~10,000 kernel config entries and churning virtual network
+    interfaces into ``NodeFeature`` objects in etcd, and keeps node labels
+    minimal while preserving the
+    ``feature.node.kubernetes.io/cpu-cpuid.HYPERVISOR`` label used by
+    ``ipmi-exporter`` and ``smartctl-exporter``. Clusters requiring additional
+    sources or labels can override ``node_feature_discovery_helm_values``.
