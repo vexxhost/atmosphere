@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Bumped the OpenStack Placement image to carry the fix for LP#2191736
+    (OpenDev review 1020269), ensuring allocation conflict retries execute
+    inside a fresh database transaction so concurrent allocations under
+    MySQL/Percona ``REPEATABLE-READ`` isolation cannot overcommit resource
+    providers.
