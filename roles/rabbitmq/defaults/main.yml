@@ -15,4 +15,11 @@
 # Skip printing a diff of the RabbitMQ cluster spec and accept all changes.
 rabbitmq_skip_spec_diff: false
 
+# Enable TLS (AMQPS on port 5671) using cert-manager certificates.
+rabbitmq_tls_enabled: true
+
+# Keep plaintext AMQP (5672) enabled during rolling transitions; set true to
+# enforce TLS-only once all OpenStack clients are configured for AMQPS.
+rabbitmq_tls_disable_non_tls_listeners: false
+
 rabbitmq_spec: {}
