@@ -1,0 +1,55 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ ingress_name }}
+  namespace: {{ ingress_namespace | default('default') }}
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ atmosphere_ingress_gateway_name }}
+      namespace: {{ atmosphere_ingress_gateway_namespace }}
+  hostnames:
+    - {{ ingress_host }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ ingress_service_name }}
+          port: {{ ingress_service_port }}
+{% set _read_timeout = _merged_annotations['nginx.ingress.kubernetes.io/proxy-read-timeout'] | default('') %}
+{% set _send_timeout = _merged_annotations['nginx.ingress.kubernetes.io/proxy-send-timeout'] | default('') %}
+{% if _read_timeout or _send_timeout %}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ ingress_name }}-timeouts
+  namespace: {{ ingress_namespace | default('default') }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ ingress_name }}
+  timeout:
+    http:
+      requestTimeout: {{ [(_read_timeout | int), (_send_timeout | int)] | max }}s
+{% endif %}
+{% if (_merged_annotations['nginx.ingress.kubernetes.io/enable-cors'] | default('false') | string | lower) == 'true' %}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ ingress_name }}-cors
+  namespace: {{ ingress_namespace | default('default') }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ ingress_name }}
+  cors:
+    allowOrigins:
+      - "https://{{ _merged_annotations['nginx.ingress.kubernetes.io/cors-allow-origin'] | default(ingress_host) }}"
+{% endif %}

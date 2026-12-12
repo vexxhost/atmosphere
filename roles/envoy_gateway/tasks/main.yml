@@ -1,0 +1,63 @@
+# Copyright (c) 2026 VEXXHOST, Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+- name: Deploy Envoy Gateway via Kubernetes collection
+  ansible.builtin.include_role:
+    name: vexxhost.kubernetes.envoy_gateway
+  vars:
+    envoy_gateway_helm_release_namespace: "{{ envoy_gateway_namespace }}"
+    envoy_gateway_gateway_class_name: "{{ envoy_gateway_class_name }}"
+    envoy_gateway_helm_values: "{{ atmosphere_envoy_gateway_helm_values }}"
+    envoy_gateway_image: "{{ atmosphere_images['envoy_gateway'] }}"
+    envoy_gateway_ratelimit_image: "{{ atmosphere_images['envoy_gateway_ratelimit'] }}"
+    envoy_gateway_node_selector:
+      openstack-control-plane: enabled
+    envoy_gateway_proxy_spec: "{{ _envoy_gateway_proxy_spec | combine(atmosphere_envoy_gateway_proxy_spec, recursive=True) }}"
+
+- name: Check if Atmosphere Gateway already exists
+  run_once: true
+  kubernetes.core.k8s_info:
+    api_version: gateway.networking.k8s.io/v1
+    kind: Gateway
+    name: "{{ envoy_gateway_name }}"
+    namespace: "{{ envoy_gateway_namespace }}"
+  register: _envoy_gateway_existing
+
+- name: Create default Atmosphere Gateway
+  run_once: true
+  when: _envoy_gateway_existing.resources | length == 0
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      metadata:
+        name: "{{ envoy_gateway_name }}"
+        namespace: "{{ envoy_gateway_namespace }}"
+      spec:
+        gatewayClassName: "{{ envoy_gateway_class_name }}"
+        listeners:
+          - name: http
+            protocol: HTTP
+            port: 80
+            allowedRoutes:
+              namespaces:
+                from: All
+
+- name: Configure ClientTrafficPolicy for TLS 1.2+ with Envoy 1.40 default PQC curves
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: gateway.envoyproxy.io/v1alpha1
+      kind: ClientTrafficPolicy
+      metadata:
+        name: "{{ envoy_gateway_name }}-tls"
+        namespace: "{{ envoy_gateway_namespace }}"
+      spec:
+        targetRefs:
+          - group: gateway.networking.k8s.io
+            kind: Gateway
+            name: "{{ envoy_gateway_name }}"
+        tls:
+          minVersion: "1.2"

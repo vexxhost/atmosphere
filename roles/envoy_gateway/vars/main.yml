@@ -1,0 +1,36 @@
+# Copyright (c) 2026 VEXXHOST, Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+_envoy_gateway_proxy_spec:
+  # Cilium's host-networked Envoy uses base ID 0.
+  extraArgs:
+    - --use-dynamic-base-id
+  provider:
+    type: Kubernetes
+    kubernetes:
+      useListenerPortAsContainerPort: true
+      envoyDaemonSet:
+        pod:
+          nodeSelector:
+            openstack-control-plane: enabled
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              template:
+                spec:
+                  hostNetwork: true
+                  dnsPolicy: ClusterFirstWithHostNet
+                  containers:
+                    - name: envoy
+                      # containerd clears ambient capabilities for non-root containers.
+                      securityContext:
+                        runAsNonRoot: false
+                        runAsUser: 0
+                        capabilities:
+                          drop:
+                            - ALL
+                          add:
+                            - NET_BIND_SERVICE
+      envoyService:
+        type: ClusterIP

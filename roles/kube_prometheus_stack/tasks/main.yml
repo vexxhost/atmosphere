@@ -383,3 +383,36 @@
     create_namespace: true
     kubeconfig: "{{ kube_prometheus_stack_helm_kubeconfig }}"
     values: "{{ _kube_prometheus_stack_helm_values | combine(kube_prometheus_stack_helm_values, recursive=True) }}"
+
+- name: Create Envoy Gateway routes for monitoring endpoints
+  when: atmosphere_ingress_backend | default('envoy-gateway') == 'envoy-gateway'
+  ansible.builtin.include_role:
+    name: ingress
+  loop:
+    - name: alertmanager
+      host: "{{ kube_prometheus_stack_alertmanager_host }}"
+      service_name: "{{ kube_prometheus_stack_helm_release_name }}-alertmanager"
+      service_port: 8081
+      secret_name: "{{ openstack_helm_ingress_secret_name | default('alertmanager-tls') }}"
+      annotations: "{{ kube_prometheus_stack_alertmanager_ingress_annotations }}"
+    - name: grafana
+      host: "{{ kube_prometheus_stack_grafana_host }}"
+      service_name: "{{ kube_prometheus_stack_helm_release_name }}-grafana"
+      service_port: 80
+      secret_name: "{{ openstack_helm_ingress_secret_name | default('grafana-tls') }}"
+      annotations: "{{ kube_prometheus_stack_grafana_ingress_annotations }}"
+    - name: prometheus
+      host: "{{ kube_prometheus_stack_prometheus_host }}"
+      service_name: "{{ kube_prometheus_stack_helm_release_name }}-prometheus"
+      service_port: 8081
+      secret_name: "{{ openstack_helm_ingress_secret_name | default('prometheus-tls') }}"
+      annotations: "{{ kube_prometheus_stack_prometheus_ingress_annotations }}"
+  vars:
+    ingress_name: "{{ item.name }}"
+    ingress_namespace: "{{ kube_prometheus_stack_helm_release_namespace }}"
+    ingress_host: "{{ item.host }}"
+    ingress_service_name: "{{ item.service_name }}"
+    ingress_service_port: "{{ item.service_port }}"
+    ingress_secret_name: "{{ item.secret_name }}"
+    ingress_annotations: "{{ item.annotations }}"
+    ingress_class_name: "{{ kube_prometheus_stack_ingress_class_name }}"
