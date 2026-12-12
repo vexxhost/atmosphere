@@ -18,4 +18,16 @@ memcached_helm_chart_ref: /usr/local/src/memcached
 
 memcached_helm_release_namespace: openstack
 memcached_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
+
+# TLS
+memcached_tls_enabled: true
+memcached_tls_disable_non_tls_listeners: false
+memcached_ca_certificate_name: "{{ memcached_helm_release_name }}-ca"
+memcached_ca_certificate_common_name: memcached-ca
+memcached_ca_certificate_secret_name: "{{ memcached_ca_certificate_name }}"
+memcached_issuer_name: "{{ memcached_helm_release_name }}"
+memcached_server_certificate_name: "{{ memcached_helm_release_name }}-tls"
+memcached_server_certificate_common_name: "{{ memcached_helm_release_name }}"
+memcached_server_certificate_secret_name: "{{ memcached_server_certificate_name }}"
+
 memcached_helm_values: {}

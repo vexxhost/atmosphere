@@ -22,8 +22,14 @@ metadata:
 spec:
   sessionAffinity: ClientIP
   ports:
+{{- if or (not .Values.conf.memcached.tls.enabled) (not .Values.conf.memcached.tls.disable_non_tls_listeners) }}
     - name: memcache
       port: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
+{{- if .Values.conf.memcached.tls.enabled }}
+    - name: memcache-tls
+      port: {{ tuple "oslo_cache" "internal" "memcache_tls" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
 {{- if .Values.monitoring.prometheus.enabled }}
     - name: metrics
       port: {{ tuple "oslo_cache" "internal" "metrics" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}

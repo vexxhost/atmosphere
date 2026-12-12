@@ -1,0 +1,132 @@
+diff --git a/memcached/templates/bin/_memcached.sh.tpl b/memcached/templates/bin/_memcached.sh.tpl
+index c727c286..1f1ca3d5 100644
+--- a/memcached/templates/bin/_memcached.sh.tpl
++++ b/memcached/templates/bin/_memcached.sh.tpl
+@@ -18,7 +18,21 @@ set -ex
+ 
+ memcached --version
+ exec memcached -v \
++{{- if .Values.conf.memcached.tls.enabled }}
++  -Z \
++  -o ssl_chain_cert=/etc/memcached/certs/tls.crt,ssl_key=/etc/memcached/certs/tls.key,ssl_min_version={{ .Values.conf.memcached.tls.min_version }} \
++{{- if .Values.conf.memcached.tls.disable_non_tls_listeners }}
++{{- if .Values.monitoring.prometheus.enabled }}
++  -l "notls:127.0.0.1:${MEMCACHED_PORT},*:${MEMCACHED_TLS_PORT}" \
++{{- else }}
++  -l "*:${MEMCACHED_TLS_PORT}" \
++{{- end }}
++{{- else }}
++  -l "notls:*:${MEMCACHED_PORT},*:${MEMCACHED_TLS_PORT}" \
++{{- end }}
++{{- else }}
+   -p ${MEMCACHED_PORT} \
++{{- end }}
+   -U 0 \
+ {{- if not .Values.conf.memcached.stats_cachedump.enabled }}
+   -X \
+diff --git a/memcached/templates/deployment.yaml b/memcached/templates/deployment.yaml
+index b3d12eaf..95d48ca9 100644
+--- a/memcached/templates/deployment.yaml
++++ b/memcached/templates/deployment.yaml
+@@ -71,6 +71,10 @@ spec:
+           env:
+             - name: MEMCACHED_PORT
+               value: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" | quote }}
++{{- if .Values.conf.memcached.tls.enabled }}
++            - name: MEMCACHED_TLS_PORT
++              value: {{ tuple "oslo_cache" "internal" "memcache_tls" . | include "helm-toolkit.endpoints.endpoint_port_lookup" | quote }}
++{{- end }}
+             - name: MEMCACHED_MAX_CONNECTIONS
+               value: {{ .Values.conf.memcached.max_connections | quote }}
+             - name: MEMCACHED_MEMORY
+@@ -78,10 +82,21 @@ spec:
+           command:
+             - /tmp/memcached.sh
+           ports:
+-            - containerPort: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
++{{- if or (not .Values.conf.memcached.tls.enabled) (not .Values.conf.memcached.tls.disable_non_tls_listeners) }}
++            - name: memcache
++              containerPort: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
++{{- end }}
++{{- if .Values.conf.memcached.tls.enabled }}
++            - name: memcache-tls
++              containerPort: {{ tuple "oslo_cache" "internal" "memcache_tls" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
++{{- end }}
+           readinessProbe:
+             tcpSocket:
++{{- if and .Values.conf.memcached.tls.enabled .Values.conf.memcached.tls.disable_non_tls_listeners }}
++              port: {{ tuple "oslo_cache" "internal" "memcache_tls" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
++{{- else }}
+               port: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
++{{- end }}
+           volumeMounts:
+             - name: pod-tmp
+               mountPath: /tmp
+@@ -89,6 +104,11 @@ spec:
+               mountPath: /tmp/memcached.sh
+               subPath: memcached.sh
+               readOnly: true
++{{- if .Values.conf.memcached.tls.enabled }}
++            - name: memcached-tls
++              mountPath: /etc/memcached/certs
++              readOnly: true
++{{- end }}
+ {{- if .Values.monitoring.prometheus.enabled }}
+         - name: memcached-exporter
+           image: {{ .Values.images.tags.prometheus_memcached_exporter }}
+@@ -119,5 +139,11 @@ spec:
+           configMap:
+             name: {{ $configMapBinName | quote }}
+             defaultMode: 0555
++{{- if .Values.conf.memcached.tls.enabled }}
++        - name: memcached-tls
++          secret:
++            secretName: {{ .Values.conf.memcached.tls.secret_name }}
++            defaultMode: 292
++{{- end }}
+ {{ dict "envAll" $envAll "component" "memcached" "requireSys" true | include "helm-toolkit.snippets.kubernetes_apparmor_volumes" | indent 8 }}
+ {{- end }}
+diff --git a/memcached/templates/service.yaml b/memcached/templates/service.yaml
+index 0280d638..dd3be463 100644
+--- a/memcached/templates/service.yaml
++++ b/memcached/templates/service.yaml
+@@ -22,8 +22,14 @@ metadata:
+ spec:
+   sessionAffinity: ClientIP
+   ports:
++{{- if or (not .Values.conf.memcached.tls.enabled) (not .Values.conf.memcached.tls.disable_non_tls_listeners) }}
+     - name: memcache
+       port: {{ tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
++{{- end }}
++{{- if .Values.conf.memcached.tls.enabled }}
++    - name: memcache-tls
++      port: {{ tuple "oslo_cache" "internal" "memcache_tls" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
++{{- end }}
+ {{- if .Values.monitoring.prometheus.enabled }}
+     - name: metrics
+       port: {{ tuple "oslo_cache" "internal" "metrics" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+diff --git a/memcached/values.yaml b/memcached/values.yaml
+index b9e63393..ff6f032c 100644
+--- a/memcached/values.yaml
++++ b/memcached/values.yaml
+@@ -24,6 +24,11 @@ conf:
+     memory: 1024
+     stats_cachedump:
+       enabled: true
++    tls:
++      enabled: false
++      disable_non_tls_listeners: false
++      secret_name: memcached-tls
++      min_version: 3
+ 
+ dependencies:
+   dynamic:
+@@ -84,6 +89,8 @@ endpoints:
+     port:
+       memcache:
+         default: 11211
++      memcache_tls:
++        default: 11212
+       metrics:
+         default: 9150
+   kube_dns:

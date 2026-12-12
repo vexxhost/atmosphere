@@ -16,6 +16,12 @@ _memcached_helm_values:
   endpoints: "{{ openstack_helm_endpoints }}"
   images:
     tags: "{{ atmosphere_images | vexxhost.atmosphere.openstack_helm_image_tags('memcached') }}"
+  conf:
+    memcached:
+      tls:
+        enabled: "{{ memcached_tls_enabled | bool }}"
+        disable_non_tls_listeners: "{{ memcached_tls_disable_non_tls_listeners | bool }}"
+        secret_name: "{{ memcached_server_certificate_secret_name }}"
   pod:
     labels:
       include_app_kubernetes_io: false
