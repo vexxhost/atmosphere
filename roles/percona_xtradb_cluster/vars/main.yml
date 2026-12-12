@@ -18,6 +18,7 @@ _percona_xtradb_cluster_spec:
       # Skip reverse DNS lookup of clients
       skip-name-resolve
       pxc_strict_mode=MASTER
+      tls_version=TLSv1.3
     sidecars:
       - name: exporter
         image: "{{ atmosphere_images['prometheus_mysqld_exporter'] | vexxhost.kubernetes.docker_image('ref') }}"
