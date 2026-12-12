@@ -1,0 +1,208 @@
+diff --git a/ovn/templates/bin/_ovn-controller-init.sh.tpl b/ovn/templates/bin/_ovn-controller-init.sh.tpl
+index 049f731b..916c35de 100644
+--- a/ovn/templates/bin/_ovn-controller-init.sh.tpl
++++ b/ovn/templates/bin/_ovn-controller-init.sh.tpl
+@@ -90,2 +90,3 @@ ovs-vsctl set open . external-ids:ovn-remote="{{ .Values.conf.ovn_remote }}"
+ # Configure OVN values
++ovs-vsctl set open . external-ids:ovn-remote-probe-interval={{ .Values.conf.ovn_remote_probe_interval | quote }}
+ ovs-vsctl set open . external-ids:rundir="/var/run/openvswitch"
+diff --git a/ovn/templates/bin/_ovsdb-timers.sh.tpl b/ovn/templates/bin/_ovsdb-timers.sh.tpl
+new file mode 100644
+index 00000000..1153e93a
+--- /dev/null
++++ b/ovn/templates/bin/_ovsdb-timers.sh.tpl
+@@ -0,0 +1,56 @@
++#!/bin/bash
++set -eu -o pipefail
++
++# Helm can run the hook before the StatefulSet controller observes the upgrade.
++rolled_out() {
++  local generation observed revision updated ready
++  local fields='{.metadata.generation} {.status.observedGeneration} {.status.currentRevision} {.status.updateRevision} {.status.readyReplicas}'
++  read -r generation observed revision updated ready <<< "$(kubectl get statefulset "$1" -o jsonpath="$fields")"
++  [[ $generation == "$observed" && -n $revision && $revision == "$updated" && $ready == "$2" ]]
++}
++
++# Re-read every member after each proposal. A successful appctl response only
++# means that the leader has initiated the change, not that it has committed.
++converged() {
++  local db=$1 replicas=$2 target=$3 database=OVN_Southbound
++  local i pod status timer current='' leader='' next probe
++  local ctl=(ovs-appctl -T 5 -t "/var/run/ovn/ovn${db}_db.ctl")
++  if [[ $db == nb ]]; then database=OVN_Northbound; fi
++
++  for ((i=0; i<replicas; i++)); do
++    pod="ovn-ovsdb-$db-$i"
++    status=$(kubectl exec "$pod" -c ovsdb -- "${ctl[@]}" cluster/status "$database") || return 1
++    timer=$(awk '/^Election timer:/ {print $3}' <<< "$status")
++    [[ $timer =~ ^[1-9][0-9]*$ && $timer == "${current:-$timer}" ]] || return 1
++    current=$timer
++    case $(awk '/^Role:/ {print $2}' <<< "$status") in
++      leader) [[ -z $leader ]] || return 1; leader=$pod ;;
++      follower) ;;
++      *) return 1 ;;
++    esac
++  done
++  [[ -n $leader ]] || return 1
++
++  if [[ $current != "$target" ]]; then
++    next=$((target < current * 2 ? target : current * 2))
++    echo "$database on $leader: $current -> $next ms"
++    kubectl exec "$leader" -c ovsdb -- "${ctl[@]}" cluster/change-election-timer "$database" "$next" || return 1
++    return 1
++  fi
++
++  if [[ $db == nb ]]; then
++    local nbctl=(kubectl exec "$leader" -c ovsdb -- ovn-nbctl --timeout=5)
++    probe=$("${nbctl[@]}" --if-exists get NB_Global . options:northd_probe_interval) || return 1
++    if [[ ${probe//\"/} != '{{ .Values.conf.ovn_northd_probe_interval }}' ]]; then
++      "${nbctl[@]}" set NB_Global . options:northd_probe_interval={{ .Values.conf.ovn_northd_probe_interval }} || return 1
++      return 1
++    fi
++  fi
++  echo "$database: verified $target ms on $replicas members"
++}
++
++reconcile() {
++  echo "Waiting for ovn-ovsdb-$1 rollout"
++  until rolled_out "ovn-ovsdb-$1" "$2"; do sleep 3; done
++  until converged "$@"; do sleep 2; done
++}
+diff --git a/ovn/templates/job-ovsdb-timers.yaml b/ovn/templates/job-ovsdb-timers.yaml
+new file mode 100644
+index 00000000..39954208
+--- /dev/null
++++ b/ovn/templates/job-ovsdb-timers.yaml
+@@ -0,0 +1,100 @@
++{{/* Validate before the bootstrap scripts or controller use these values. */}}
++{{- $clusters := list }}
++{{- $pods := list }}
++{{- range $db := list "nb" "sb" }}
++  {{- $key := printf "ovn_%s_raft_election_timer" $db }}
++  {{- $timer := index $.Values.conf $key }}
++  {{- if or (not (regexMatch "^[1-9][0-9]{2,5}$" (toString $timer))) (gt (int $timer) 600000) }}
++    {{- fail (printf "conf.%s must be between 100 and 600000 ms" $key) }}
++  {{- end }}
++  {{- $replicas := index $.Values.pod.replicas (printf "ovn_ovsdb_%s" $db) | int }}
++  {{- if and (index $.Values.manifests (printf "statefulset_ovn_ovsdb_%s" $db)) (gt $replicas 1) }}
++    {{- $clusters = append $clusters $db }}
++    {{- range $i := until $replicas }}
++      {{- $pods = append $pods (printf "ovn-ovsdb-%s-%d" $db $i) }}
++    {{- end }}
++  {{- end }}
++{{- end }}
++{{- range $key := list "ovn_remote_probe_interval" "ovn_northd_probe_interval" }}
++  {{- $probe := index $.Values.conf $key }}
++  {{- if or (not (regexMatch "^(0|[1-9][0-9]{3,9})$" (toString $probe))) (gt (int64 $probe) 2147483647) }}
++    {{- fail (printf "conf.%s must be 0 or an integer between 1000 and 2147483647 ms" $key) }}
++  {{- end }}
++{{- end }}
++
++{{- if $clusters }}
++{{- $name := "ovn-ovsdb-timers" }}
++{{- $hooks := dict "helm.sh/hook" "post-upgrade,post-rollback" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" }}
++---
++apiVersion: v1
++kind: ServiceAccount
++metadata:
++  name: {{ $name }}
++  annotations: {{ $hooks | toJson }}
++{{- if and .Values.manifests.secret_registry .Values.endpoints.oci_image_registry.auth.enabled }}
++imagePullSecrets:
++  - name: {{ index .Values.secrets.oci_image_registry .Chart.Name }}
++{{- end }}
++---
++apiVersion: rbac.authorization.k8s.io/v1
++kind: Role
++metadata:
++  name: {{ $name }}
++  annotations: {{ $hooks | toJson }}
++rules:
++  - apiGroups: ["apps"]
++    resources: ["statefulsets"]
++    resourceNames:
++{{- range $db := $clusters }}
++      - ovn-ovsdb-{{ $db }}
++{{- end }}
++    verbs: ["get"]
++  - apiGroups: [""]
++    resources: ["pods"]
++    resourceNames: {{ $pods | toJson }}
++    verbs: ["get"]
++  - apiGroups: [""]
++    resources: ["pods/exec"]
++    resourceNames: {{ $pods | toJson }}
++    verbs: ["get", "create"]
++---
++apiVersion: rbac.authorization.k8s.io/v1
++kind: RoleBinding
++metadata:
++  name: {{ $name }}
++  annotations: {{ $hooks | toJson }}
++roleRef:
++  apiGroup: rbac.authorization.k8s.io
++  kind: Role
++  name: {{ $name }}
++subjects:
++  - kind: ServiceAccount
++    name: {{ $name }}
++    namespace: {{ .Release.Namespace }}
++---
++apiVersion: batch/v1
++kind: Job
++metadata:
++  name: {{ $name }}
++  annotations:
++{{ toYaml $hooks | indent 4 }}
++    helm.sh/hook-weight: "1"
++spec:
++  activeDeadlineSeconds: 270
++  backoffLimit: 0
++  template:
++    spec:
++      serviceAccountName: {{ $name }}
++      restartPolicy: Never
++      containers:
++        - name: timers
++{{ tuple . (printf "ovn_ovsdb_%s" (first $clusters)) | include "helm-toolkit.snippets.image" | indent 10 }}
++          command:
++            - /bin/bash
++            - -ec
++            - |
++{{ tuple "bin/_ovsdb-timers.sh.tpl" . | include "helm-toolkit.utils.template" | indent 14 }}
++{{- range $db := $clusters }}
++              reconcile {{ $db }} {{ index $.Values.pod.replicas (printf "ovn_ovsdb_%s" $db) | int }} {{ index $.Values.conf (printf "ovn_%s_raft_election_timer" $db) | int }}
++{{- end }}
++{{- end }}
+diff --git a/ovn/templates/statefulset-ovsdb-nb.yaml b/ovn/templates/statefulset-ovsdb-nb.yaml
+index f964c4b6..7e7fc1d4 100644
+--- a/ovn/templates/statefulset-ovsdb-nb.yaml
++++ b/ovn/templates/statefulset-ovsdb-nb.yaml
+@@ -98,3 +98,5 @@ spec:
+             - name: OVN_NB_RAFT_ELECTION_TIMER
+-              value: "1000"
++              value: {{ .Values.conf.ovn_nb_raft_election_timer | quote }}
++            - name: OVN_NORTHD_PROBE_INTERVAL
++              value: {{ .Values.conf.ovn_northd_probe_interval | quote }}
+             - name: OVN_NB_PORT
+diff --git a/ovn/templates/statefulset-ovsdb-sb.yaml b/ovn/templates/statefulset-ovsdb-sb.yaml
+index 31174aa5..4bcfffcb 100644
+--- a/ovn/templates/statefulset-ovsdb-sb.yaml
++++ b/ovn/templates/statefulset-ovsdb-sb.yaml
+@@ -98,3 +98,3 @@ spec:
+             - name: OVN_SB_RAFT_ELECTION_TIMER
+-              value: "1000"
++              value: {{ .Values.conf.ovn_sb_raft_election_timer | quote }}
+             - name: OVN_SB_PORT
+diff --git a/ovn/values.yaml b/ovn/values.yaml
+index 3870252e..c883301c 100644
+--- a/ovn/values.yaml
++++ b/ovn/values.yaml
+@@ -78,2 +78,7 @@ network:
+ conf:
++  # Milliseconds. Election timers apply only to clustered databases.
++  ovn_nb_raft_election_timer: 10000
++  ovn_sb_raft_election_timer: 16000
++  ovn_northd_probe_interval: 10000
++  ovn_remote_probe_interval: 60000
+   ovn_cms_options: "availability-zones=nova"
