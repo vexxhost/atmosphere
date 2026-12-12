@@ -1,0 +1,29 @@
+suite: Neutron API uWSGI
+templates:
+  - templates/configmap-etc.yaml
+tests:
+  - it: should share the master start time and use the configured API worker count
+    set:
+      conf.neutron.DEFAULT.api_workers: 4
+    asserts:
+      - matchRegex:
+          path: data["neutron-api-uwsgi.ini"]
+          decodeBase64: true
+          pattern: '(?m)^start-time = %t$'
+      - notMatchRegex:
+          path: data["neutron-api-uwsgi.ini"]
+          decodeBase64: true
+          pattern: '(?ms)^start-time = .*^start-time = '
+      - matchRegex:
+          path: data["neutron-api-uwsgi.ini"]
+          decodeBase64: true
+          pattern: '(?m)^processes = 4$'
+
+  - it: should preserve an explicit start time
+    set:
+      conf.neutron_api_uwsgi.uwsgi.start-time: "1700000000"
+    asserts:
+      - matchRegex:
+          path: data["neutron-api-uwsgi.ini"]
+          decodeBase64: true
+          pattern: '(?m)^start-time = 1700000000$'

@@ -1,0 +1,17 @@
+From: Mohammed Naser <mnaser@vexxhost.com>
+Subject: [PATCH] Share the uWSGI master start time across Neutron API workers
+
+The OVN driver uses this timestamp to remove registrations from previous
+masters. Without it, lazy workers starting in different seconds can delete
+each other's hash ring entries.
+---
+diff --git a/neutron/values.yaml b/neutron/values.yaml
+--- a/neutron/values.yaml
++++ b/neutron/values.yaml
+@@ -1449,5 +1449,6 @@
+       master: true
+       procname-prefix-spaced: "neutron-api:"
+       route-user-agent: '^kube-probe.* donotlog:'
++      start-time: "%t"
+       thunder-lock: true
+       worker-reload-mercy: 80
