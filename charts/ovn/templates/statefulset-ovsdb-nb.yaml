@@ -96,7 +96,9 @@ spec:
             - name: ENABLE_IPSEC
               value: "false"
             - name: OVN_NB_RAFT_ELECTION_TIMER
-              value: "1000"
+              value: {{ .Values.conf.ovn_nb_raft_election_timer | quote }}
+            - name: OVN_NORTHD_PROBE_INTERVAL
+              value: {{ .Values.conf.ovn_northd_probe_interval | quote }}
             - name: OVN_NB_PORT
               value: {{ tuple "ovn-ovsdb-nb" "internal" "ovsdb" . | include "helm-toolkit.endpoints.endpoint_port_lookup" | quote }}
             - name: OVN_NB_RAFT_PORT
