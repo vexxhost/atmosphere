@@ -30,6 +30,7 @@
       ansible.builtin.set_fact:
         atmosphere_images: "{{ atmosphere_images }}"
         ceph_version: "{{ ceph_version }}"
+        atmosphere_ceph_msgr2_secure: "{{ atmosphere_ceph_msgr2_secure }}"
       tags:
         - always
 
@@ -37,6 +38,7 @@
   vars:
     containerd_pause_image: "{{ atmosphere_images['pause'] }}"
     cephadm_image: "{{ atmosphere_images['ceph'] }}"
+    ceph_msgr2_secure: "{{ atmosphere_ceph_msgr2_secure }}"
 
 - hosts: "{{ target | default('all') }}"
   gather_facts: false

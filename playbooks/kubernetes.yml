@@ -29,6 +29,8 @@
       ansible.builtin.set_fact:
         atmosphere_images: "{{ atmosphere_images }}"
         atmosphere_kubernetes_version: "{{ atmosphere_kubernetes_version }}"
+        atmosphere_cilium_encryption_enabled: "{{ atmosphere_cilium_encryption_enabled }}"
+        atmosphere_cilium_encryption_type: "{{ atmosphere_cilium_encryption_type }}"
       tags:
         - always
 
@@ -44,6 +46,8 @@
     kubernetes_version: "{{ atmosphere_kubernetes_version }}"
     cilium_node_image: "{{ atmosphere_images['cilium_node'] }}"
     cilium_operator_image: "{{ atmosphere_images['cilium_operator'] }}"
+    cilium_encryption_enabled: "{{ atmosphere_cilium_encryption_enabled }}"
+    cilium_encryption_type: "{{ atmosphere_cilium_encryption_type }}"
     kube_vip_image: "{{ atmosphere_images['kube_vip'] }}"
 
 - hosts: "{{ target | default('all') }}"
