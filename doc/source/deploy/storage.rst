@@ -151,6 +151,10 @@ the ``ephemeral`` section in your ``atmosphere_storage`` override:
 Supported backend types
 ***********************
 
+Atmosphere automatically enables ``use_multipath_for_image_xfer`` in Cinder
+and ``volume_use_multipath`` in Nova for SAN block backends (``powerstore``,
+``pure``, ``nimble``, and ``netapp`` over iSCSI or Fibre Channel).
+
 Ceph RBD (``rbd``)
 ========================
 
