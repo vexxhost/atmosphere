@@ -125,7 +125,7 @@ spec:
             - name: OVN_KUBERNETES_SB_STATEFULSET
               value: ovn-ovsdb-sb
             - name: OVN_SSL_ENABLE
-              value: "no"
+              value: {{ ternary "yes" "no" .Values.tls.enabled | quote }}
           volumeMounts:
             - name: run-openvswitch
               mountPath: /run/openvswitch
@@ -133,6 +133,11 @@ spec:
               mountPath: /var/log/ovn
             - name: run-openvswitch
               mountPath: /run/ovn
+{{- if .Values.tls.enabled }}
+            - name: ovn-cert
+              mountPath: /ovn-cert
+              readOnly: true
+{{- end }}
         {{- if .Values.pod.sidecars.vector }}
         - name: vector
 {{ tuple $envAll "vector" | include "helm-toolkit.snippets.image" | indent 10 }}
@@ -202,6 +207,18 @@ spec:
             type: DirectoryOrCreate
         - name: gw-enabled
           emptyDir: {}
+{{- if .Values.tls.enabled }}
+        - name: ovn-cert
+          secret:
+            secretName: {{ .Values.tls.controller_secret }}
+            items:
+              - key: ca.crt
+                path: ca-cert.pem
+              - key: tls.key
+                path: ovncontroller-privkey.pem
+              - key: tls.crt
+                path: ovncontroller-cert.pem
+{{- end }}
         {{- if .Values.pod.sidecars.vector }}
         - name: vector-config
           secret:

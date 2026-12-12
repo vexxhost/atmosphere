@@ -1,0 +1,219 @@
+diff --git a/ovn/templates/bin/_ovn-bgp-agent-init.sh.tpl b/ovn/templates/bin/_ovn-bgp-agent-init.sh.tpl
+index bdf767e..57f9f78 100644
+--- a/ovn/templates/bin/_ovn-bgp-agent-init.sh.tpl
++++ b/ovn/templates/bin/_ovn-bgp-agent-init.sh.tpl
+@@ -18,10 +18,11 @@ set -ex
+ 
+ # See: https://bugs.launchpad.net/neutron/+bug/2028442
+ mkdir -p /tmp/pod-shared
++{{- $ovn_transport := ternary "ssl" "tcp" .Values.tls.enabled }}
+ tee > /tmp/pod-shared/ovn.ini << EOF
+ [ovn]
+-ovn_nb_connection=tcp:$OVN_OVSDB_NB_SERVICE_HOST:$OVN_OVSDB_NB_SERVICE_PORT_OVSDB
+-ovn_sb_connection=tcp:$OVN_OVSDB_SB_SERVICE_HOST:$OVN_OVSDB_SB_SERVICE_PORT_OVSDB
++ovn_nb_connection={{ $ovn_transport }}:$OVN_OVSDB_NB_SERVICE_HOST:$OVN_OVSDB_NB_SERVICE_PORT_OVSDB
++ovn_sb_connection={{ $ovn_transport }}:$OVN_OVSDB_SB_SERVICE_HOST:$OVN_OVSDB_SB_SERVICE_PORT_OVSDB
+ EOF
+ 
+ {{- if or (empty .Values.conf.ovn_bgp_agent.DEFAULT.bgp_router_id) (empty .Values.conf.ovn_bgp_agent.frr_k8s.node_name) }}
+diff --git a/ovn/templates/bin/_ovn-controller-init.sh.tpl b/ovn/templates/bin/_ovn-controller-init.sh.tpl
+index 049f731..7574a94 100644
+--- a/ovn/templates/bin/_ovn-controller-init.sh.tpl
++++ b/ovn/templates/bin/_ovn-controller-init.sh.tpl
+@@ -78,8 +78,9 @@ fi
+ {{- $sb_svc := (tuple $sb_svc_name "internal" . | include "helm-toolkit.endpoints.hostname_fqdn_endpoint_lookup") -}}
+ {{- $sb_port := (tuple "ovn-ovsdb-sb" "internal" "ovsdb" . | include "helm-toolkit.endpoints.endpoint_port_lookup") -}}
+ {{- $sb_service_list := list -}}
++{{- $sb_transport := ternary "ssl" "tcp" .Values.tls.enabled -}}
+ {{- range $i := until (.Values.pod.replicas.ovn_ovsdb_sb | int) -}}
+-  {{- $sb_service_list = printf "tcp:%s-%d.%s:%s" $sb_svc_name $i $sb_svc $sb_port | append $sb_service_list -}}
++  {{- $sb_service_list = printf "%s:%s-%d.%s:%s" $sb_transport $sb_svc_name $i $sb_svc $sb_port | append $sb_service_list -}}
+ {{- end }}
+ 
+ ovs-vsctl set open . external-ids:ovn-remote="{{ include "helm-toolkit.utils.joinListWithComma" $sb_service_list }}"
+diff --git a/ovn/templates/daemonset-controller.yaml b/ovn/templates/daemonset-controller.yaml
+index c112226..1cbb15c 100644
+--- a/ovn/templates/daemonset-controller.yaml
++++ b/ovn/templates/daemonset-controller.yaml
+@@ -125,7 +125,7 @@ spec:
+             - name: OVN_KUBERNETES_SB_STATEFULSET
+               value: ovn-ovsdb-sb
+             - name: OVN_SSL_ENABLE
+-              value: "no"
++              value: {{ ternary "yes" "no" .Values.tls.enabled | quote }}
+           volumeMounts:
+             - name: run-openvswitch
+               mountPath: /run/openvswitch
+@@ -133,6 +133,11 @@ spec:
+               mountPath: /var/log/ovn
+             - name: run-openvswitch
+               mountPath: /run/ovn
++{{- if .Values.tls.enabled }}
++            - name: ovn-cert
++              mountPath: /ovn-cert
++              readOnly: true
++{{- end }}
+         {{- if .Values.pod.sidecars.vector }}
+         - name: vector
+ {{ tuple $envAll "vector" | include "helm-toolkit.snippets.image" | indent 10 }}
+@@ -202,6 +207,18 @@ spec:
+             type: DirectoryOrCreate
+         - name: gw-enabled
+           emptyDir: {}
++{{- if .Values.tls.enabled }}
++        - name: ovn-cert
++          secret:
++            secretName: {{ .Values.tls.controller_secret }}
++            items:
++              - key: ca.crt
++                path: ca-cert.pem
++              - key: tls.key
++                path: ovncontroller-privkey.pem
++              - key: tls.crt
++                path: ovncontroller-cert.pem
++{{- end }}
+         {{- if .Values.pod.sidecars.vector }}
+         - name: vector-config
+           secret:
+diff --git a/ovn/templates/deployment-northd.yaml b/ovn/templates/deployment-northd.yaml
+index f349672..c1fd5fb 100644
+--- a/ovn/templates/deployment-northd.yaml
++++ b/ovn/templates/deployment-northd.yaml
+@@ -79,15 +79,32 @@ spec:
+             - name: OVN_KUBERNETES_SB_STATEFULSET
+               value: ovn-ovsdb-sb
+             - name: OVN_SSL_ENABLE
+-              value: "no"
++              value: {{ ternary "yes" "no" .Values.tls.enabled | quote }}
+           volumeMounts:
+             - name: var-log-ovn
+               mountPath: /var/log/ovn
+             - name: var-run-ovn
+               mountPath: /var/run/ovn
++{{- if .Values.tls.enabled }}
++            - name: ovn-cert
++              mountPath: /ovn-cert
++              readOnly: true
++{{- end }}
+       volumes:
+         - name: var-log-ovn
+           emptyDir: {}
+         - name: var-run-ovn
+           emptyDir: {}
++{{- if .Values.tls.enabled }}
++        - name: ovn-cert
++          secret:
++            secretName: {{ .Values.tls.northd_secret }}
++            items:
++              - key: ca.crt
++                path: ca-cert.pem
++              - key: tls.key
++                path: ovnnorthd-privkey.pem
++              - key: tls.crt
++                path: ovnnorthd-cert.pem
++{{- end }}
+ {{- end }}
+diff --git a/ovn/templates/statefulset-ovsdb-nb.yaml b/ovn/templates/statefulset-ovsdb-nb.yaml
+index f964c4b..5610e9e 100644
+--- a/ovn/templates/statefulset-ovsdb-nb.yaml
++++ b/ovn/templates/statefulset-ovsdb-nb.yaml
+@@ -92,7 +92,7 @@ spec:
+                 fieldRef:
+                   fieldPath: metadata.name
+             - name: OVN_SSL_ENABLE
+-              value: "no"
++              value: {{ ternary "yes" "no" .Values.tls.enabled | quote }}
+             - name: ENABLE_IPSEC
+               value: "false"
+             - name: OVN_NB_RAFT_ELECTION_TIMER
+@@ -110,6 +110,11 @@ spec:
+               mountPath: /etc/ovn
+             - name: var-log-ovn
+               mountPath: /var/log/ovn
++{{- if .Values.tls.enabled }}
++            - name: ovn-cert
++              mountPath: /ovn-cert
++              readOnly: true
++{{- end }}
+       volumes:
+         - name: run-openvswitch
+           hostPath:
+@@ -117,6 +122,18 @@ spec:
+             type: DirectoryOrCreate
+         - name: var-log-ovn
+           emptyDir: {}
++{{- if .Values.tls.enabled }}
++        - name: ovn-cert
++          secret:
++            secretName: {{ .Values.tls.nb_secret }}
++            items:
++              - key: ca.crt
++                path: ca-cert.pem
++              - key: tls.key
++                path: ovnnb-privkey.pem
++              - key: tls.crt
++                path: ovnnb-cert.pem
++{{- end }}
+ {{- if not .Values.volume.ovn_ovsdb_nb.enabled }}
+         - name: data
+           emptyDir: {}
+diff --git a/ovn/templates/statefulset-ovsdb-sb.yaml b/ovn/templates/statefulset-ovsdb-sb.yaml
+index 31174aa..9c38fd1 100644
+--- a/ovn/templates/statefulset-ovsdb-sb.yaml
++++ b/ovn/templates/statefulset-ovsdb-sb.yaml
+@@ -92,7 +92,7 @@ spec:
+                 fieldRef:
+                   fieldPath: metadata.name
+             - name: OVN_SSL_ENABLE
+-              value: "no"
++              value: {{ ternary "yes" "no" .Values.tls.enabled | quote }}
+             - name: ENABLE_IPSEC
+               value: "false"
+             - name: OVN_SB_RAFT_ELECTION_TIMER
+@@ -110,6 +110,11 @@ spec:
+               mountPath: /etc/ovn
+             - name: var-log-ovn
+               mountPath: /var/log/ovn
++{{- if .Values.tls.enabled }}
++            - name: ovn-cert
++              mountPath: /ovn-cert
++              readOnly: true
++{{- end }}
+       volumes:
+         - name: run-openvswitch
+           hostPath:
+@@ -117,6 +122,18 @@ spec:
+             type: DirectoryOrCreate
+         - name: var-log-ovn
+           emptyDir: {}
++{{- if .Values.tls.enabled }}
++        - name: ovn-cert
++          secret:
++            secretName: {{ .Values.tls.sb_secret }}
++            items:
++              - key: ca.crt
++                path: ca-cert.pem
++              - key: tls.key
++                path: ovnsb-privkey.pem
++              - key: tls.crt
++                path: ovnsb-cert.pem
++{{- end }}
+ {{- if not .Values.volume.ovn_ovsdb_sb.enabled }}
+         - name: data
+           emptyDir: {}
+diff --git a/ovn/values.yaml b/ovn/values.yaml
+index 3870252..af1dfe6 100644
+--- a/ovn/values.yaml
++++ b/ovn/values.yaml
+@@ -512,4 +512,11 @@ manifests:
+   daemonset_ovn_controller: true
+   job_image_repo_sync: true
+   daemonset_ovn_bgp_agent: true
++
++tls:
++  enabled: false
++  nb_secret: ovn-nb-tls
++  sb_secret: ovn-sb-tls
++  northd_secret: ovn-northd-tls
++  controller_secret: ovn-controller-tls
+ ...

@@ -79,15 +79,32 @@ spec:
             - name: OVN_KUBERNETES_SB_STATEFULSET
               value: ovn-ovsdb-sb
             - name: OVN_SSL_ENABLE
-              value: "no"
+              value: {{ ternary "yes" "no" .Values.tls.enabled | quote }}
           volumeMounts:
             - name: var-log-ovn
               mountPath: /var/log/ovn
             - name: var-run-ovn
               mountPath: /var/run/ovn
+{{- if .Values.tls.enabled }}
+            - name: ovn-cert
+              mountPath: /ovn-cert
+              readOnly: true
+{{- end }}
       volumes:
         - name: var-log-ovn
           emptyDir: {}
         - name: var-run-ovn
           emptyDir: {}
+{{- if .Values.tls.enabled }}
+        - name: ovn-cert
+          secret:
+            secretName: {{ .Values.tls.northd_secret }}
+            items:
+              - key: ca.crt
+                path: ca-cert.pem
+              - key: tls.key
+                path: ovnnorthd-privkey.pem
+              - key: tls.crt
+                path: ovnnorthd-cert.pem
+{{- end }}
 {{- end }}

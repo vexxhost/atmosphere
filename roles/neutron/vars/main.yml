@@ -124,6 +124,16 @@ __neutron_generic_switch_keys_helm_values:
                 secretName: "{{ neutron_helm_release_name }}-ssh-keys"
                 defaultMode: 0400 # noqa: yaml[octal-values]
 
+__neutron_ovn_tls_mounts:
+  volumeMounts:
+    - name: ovn-tls
+      mountPath: /etc/neutron/ovn-certs
+      readOnly: true
+  volumes:
+    - name: ovn-tls
+      secret:
+        secretName: ovn-controller-tls
+
 __neutron_ovn_helm_values:
   conf:
     neutron:
@@ -131,14 +141,28 @@ __neutron_ovn_helm_values:
         service_plugins: qos,ovn-router,segments,trunk,log,ovn-vpnaas,firewall_v2,taas,tapmirror
       ovn:
         ovn_emit_need_to_frag: true
+        ovn_nb_private_key: "{{ '/etc/neutron/ovn-certs/tls.key' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_nb_certificate: "{{ '/etc/neutron/ovn-certs/tls.crt' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_nb_ca_cert: "{{ '/etc/neutron/ovn-certs/ca.crt' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_sb_private_key: "{{ '/etc/neutron/ovn-certs/tls.key' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_sb_certificate: "{{ '/etc/neutron/ovn-certs/tls.crt' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_sb_ca_cert: "{{ '/etc/neutron/ovn-certs/ca.crt' if ovn_tls_enabled | default(true) | bool else omit }}"
       service_providers:
         service_provider: VPN:strongswan:neutron_vpnaas.services.vpn.service_drivers.ovn_ipsec.IPsecOvnVPNDriver:default
     ovn_metadata_agent:
       DEFAULT:
         metadata_proxy_shared_secret: "{{ openstack_helm_endpoints['compute_metadata']['secret'] }}"
+      ovn:
+        ovn_sb_private_key: "{{ '/etc/neutron/ovn-certs/tls.key' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_sb_certificate: "{{ '/etc/neutron/ovn-certs/tls.crt' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_sb_ca_cert: "{{ '/etc/neutron/ovn-certs/ca.crt' if ovn_tls_enabled | default(true) | bool else omit }}"
     ovn_vpn_agent:
       AGENT:
         extensions: vpnaas
+      ovn:
+        ovn_sb_private_key: "{{ '/etc/neutron/ovn-certs/tls.key' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_sb_certificate: "{{ '/etc/neutron/ovn-certs/tls.crt' if ovn_tls_enabled | default(true) | bool else omit }}"
+        ovn_sb_ca_cert: "{{ '/etc/neutron/ovn-certs/ca.crt' if ovn_tls_enabled | default(true) | bool else omit }}"
       vpnagent:
         vpn_device_driver: neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnStrongSwanDriver
     neutron_fwaas:
@@ -154,6 +178,17 @@ __neutron_ovn_helm_values:
     taas_plugin:
       service_providers:
         service_provider: TAAS:TAAS:neutron_taas.services.taas.service_drivers.ovn.taas_ovn.TaasOvnDriver:default
+  pod:
+    mounts:
+      neutron_server:
+        neutron_server: &neutron_ovn_tls_mounts >-
+          {{ __neutron_ovn_tls_mounts if ovn_tls_enabled | default(true) | bool else {} }}
+      neutron_ovn_maintenance_worker:
+        neutron_ovn_maintenance_worker: *neutron_ovn_tls_mounts
+      neutron_ovn_metadata_agent:
+        neutron_ovn_metadata_agent: *neutron_ovn_tls_mounts
+      ovn_vpn_agent:
+        ovn_vpn_agent: *neutron_ovn_tls_mounts
   manifests:
     daemonset_dhcp_agent: false
     daemonset_l3_agent: false

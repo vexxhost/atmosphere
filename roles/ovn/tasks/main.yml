@@ -56,6 +56,114 @@
         fail_msg: "Failed to pull ovn-controller image"
         success_msg: "Successfully pulled ovn-controller image"
 
+- name: Create OVN TLS certificates
+  run_once: true
+  when:
+    - atmosphere_network_backend == 'ovn'
+    - ovn_tls_enabled | bool
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      - apiVersion: cert-manager.io/v1
+        kind: Certificate
+        metadata:
+          name: ovn-ca
+          namespace: "{{ ovn_helm_release_namespace }}"
+        spec:
+          isCA: true
+          commonName: ovn-ca
+          secretName: ovn-ca
+          duration: 87600h0m0s
+          renewBefore: 720h0m0s
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
+          issuerRef:
+            name: self-signed
+            kind: ClusterIssuer
+            group: cert-manager.io
+
+      - apiVersion: cert-manager.io/v1
+        kind: Issuer
+        metadata:
+          name: ovn
+          namespace: "{{ ovn_helm_release_namespace }}"
+        spec:
+          ca:
+            secretName: ovn-ca
+
+      - apiVersion: cert-manager.io/v1
+        kind: Certificate
+        metadata:
+          name: ovn-nb-tls
+          namespace: "{{ ovn_helm_release_namespace }}"
+        spec:
+          commonName: ovn-ovsdb-nb
+          dnsNames:
+            - ovn-ovsdb-nb
+            - "ovn-ovsdb-nb.{{ ovn_helm_release_namespace }}.svc"
+            - "ovn-ovsdb-nb.{{ ovn_helm_release_namespace }}.svc.cluster.local"
+            - "*.ovn-ovsdb-nb.{{ ovn_helm_release_namespace }}.svc.cluster.local"
+          secretName: ovn-nb-tls
+          duration: 87600h0m0s
+          renewBefore: 720h0m0s
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
+          issuerRef:
+            name: ovn
+            kind: Issuer
+            group: cert-manager.io
+
+      - apiVersion: cert-manager.io/v1
+        kind: Certificate
+        metadata:
+          name: ovn-sb-tls
+          namespace: "{{ ovn_helm_release_namespace }}"
+        spec:
+          commonName: ovn-ovsdb-sb
+          dnsNames:
+            - ovn-ovsdb-sb
+            - "ovn-ovsdb-sb.{{ ovn_helm_release_namespace }}.svc"
+            - "ovn-ovsdb-sb.{{ ovn_helm_release_namespace }}.svc.cluster.local"
+            - "*.ovn-ovsdb-sb.{{ ovn_helm_release_namespace }}.svc.cluster.local"
+          secretName: ovn-sb-tls
+          duration: 87600h0m0s
+          renewBefore: 720h0m0s
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
+          issuerRef:
+            name: ovn
+            kind: Issuer
+            group: cert-manager.io
+
+      - apiVersion: cert-manager.io/v1
+        kind: Certificate
+        metadata:
+          name: ovn-northd-tls
+          namespace: "{{ ovn_helm_release_namespace }}"
+        spec:
+          commonName: ovn-northd
+          secretName: ovn-northd-tls
+          duration: 87600h0m0s
+          renewBefore: 720h0m0s
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
+          issuerRef:
+            name: ovn
+            kind: Issuer
+            group: cert-manager.io
+
+      - apiVersion: cert-manager.io/v1
+        kind: Certificate
+        metadata:
+          name: ovn-controller-tls
+          namespace: "{{ ovn_helm_release_namespace }}"
+        spec:
+          commonName: ovn-controller
+          secretName: ovn-controller-tls
+          duration: 87600h0m0s
+          renewBefore: 720h0m0s
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
+          issuerRef:
+            name: ovn
+            kind: Issuer
+            group: cert-manager.io
+
 - name: Deploy Helm chart
   run_once: true
   when: atmosphere_network_backend == 'ovn'
