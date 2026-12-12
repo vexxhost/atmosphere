@@ -88,6 +88,7 @@ ovs-vsctl set open . external-ids:ovn-remote="{{ .Values.conf.ovn_remote }}"
 {{- end }}
 
 # Configure OVN values
+ovs-vsctl set open . external-ids:ovn-remote-probe-interval={{ .Values.conf.ovn_remote_probe_interval | quote }}
 ovs-vsctl set open . external-ids:rundir="/var/run/openvswitch"
 ovs-vsctl set open . external-ids:ovn-encap-type="{{ .Values.conf.ovn_encap_type }}"
 ovs-vsctl set open . external-ids:ovn-bridge="{{ .Values.conf.ovn_bridge }}"
