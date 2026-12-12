@@ -7,6 +7,16 @@ applyTo: "charts/**/values.yaml,roles/defaults/vars/main.yml"
 This document contains guidelines for working with Helm charts in the
 Atmosphere project.
 
+## OpenStack-Helm charts
+
+Make template changes in `vexxhost/openstack-helm`. Update the corresponding
+`*_helm_chart` tag and digest in `roles/defaults/vars/main.yml` after publication.
+Pull the pinned chart and compare its `values.yaml` with the previous version.
+If endpoint or image keys change, review `_openstack_helm_endpoints_charts` in
+`roles/openstack_helm_endpoints/vars/main.yml` and `CHART_IMAGE_TAGS` in
+`plugins/filter/openstack_helm_image_tags.py`. These lists select the endpoints
+and images Atmosphere supplies to each chart.
+
 ## Image Pinning Convention
 
 **Chart values in `charts/` directories do NOT need image digest pins.**
@@ -20,7 +30,7 @@ deployment time by the pinned values from the Ansible roles.
 
 **Incorrect approach** (do not pin in chart values):
 ```yaml
-# charts/libvirt/values.yaml - NO digest pins
+# libvirt values.yaml in vexxhost/openstack-helm - NO digest pins
 images:
   tags:
     libvirt_tls_sidecar: ghcr.io/vexxhost/libvirt-tls-sidecar:v1.0.1@sha256:669f92c09a7d80667440d850bdce81ae67a57d3f473b21d2382d434512093d53
@@ -28,7 +38,7 @@ images:
 
 **Correct approach**:
 ```yaml
-# charts/libvirt/values.yaml - Use tag without digest
+# libvirt values.yaml in vexxhost/openstack-helm - Use tag without digest
 images:
   tags:
     libvirt_tls_sidecar: ghcr.io/vexxhost/libvirt-tls-sidecar:v1.0.1
