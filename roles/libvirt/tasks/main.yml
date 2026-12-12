@@ -38,9 +38,7 @@
             group: cert-manager.io
             kind: ClusterIssuer
             name: self-signed
-          privateKey:
-            algorithm: ECDSA
-            size: 256
+          privateKey: "{{ _atmosphere_certificate_private_key }}"
           renewBefore: 720h0m0s
           secretName: "{{ item }}-ca"
   loop:
