@@ -878,7 +878,7 @@ def storage_uses_ceph(raw: Any) -> bool:
     )
 
 
-# Backends defined in charts/cinder/values.yaml under conf.backends.
+# Backends defined under conf.backends in the pinned Cinder chart's values.yaml.
 # Only chart-default backend names should be emitted as ``None`` to mask them
 # in Helm: Helm deletes ``null`` keys present in chart defaults, whereas
 # ``null`` keys absent from chart defaults remain ``nil`` and break Cinder

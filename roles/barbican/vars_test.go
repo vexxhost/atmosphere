@@ -54,7 +54,7 @@ func TestHelmValues(t *testing.T) {
 		"barbican_api": "kata-clh",
 		"bootstrap": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/barbican", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("barbican_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Barbican.Database)
