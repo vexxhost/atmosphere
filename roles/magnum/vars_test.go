@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestHelmValues(t *testing.T) {
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/magnum", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("magnum_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Magnum.Database)

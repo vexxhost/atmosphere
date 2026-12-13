@@ -25,7 +25,7 @@ func TestHelmValues(t *testing.T) {
 	err := yaml.UnmarshalWithOptions(varsFile, &vars)
 	require.NoError(t, err)
 
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/keystone", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("keystone_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Keystone.Database)
