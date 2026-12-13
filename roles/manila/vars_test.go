@@ -60,7 +60,7 @@ func TestHelmValues(t *testing.T) {
 		"manila_share": "kata-clh",
 		"manila_tests": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/manila", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("manila_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Manila.Database)
