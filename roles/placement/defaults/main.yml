@@ -13,8 +13,7 @@
 # under the License.
 
 placement_helm_release_name: placement
-placement_helm_chart_path: "../../charts/placement/"
-placement_helm_chart_ref: /usr/local/src/placement
+placement_helm_chart_ref: "oci://{{ atmosphere_images['placement_helm_chart'] }}"
 
 placement_helm_release_namespace: openstack
 placement_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"

@@ -74,7 +74,7 @@ func TestHelmValues(t *testing.T) {
 		"nova_tests": "kata-clh",
 		"nova_compute_ironic": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/nova", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("nova_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Nova.Database)
