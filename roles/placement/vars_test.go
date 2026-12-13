@@ -48,7 +48,7 @@ func TestHelmValues(t *testing.T) {
 	vars.HelmValues.Pod.RuntimeClass = map[string]string{
 		"placement": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/placement", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("placement_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Placement.Database)
