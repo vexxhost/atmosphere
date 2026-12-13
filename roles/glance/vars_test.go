@@ -52,7 +52,7 @@ func TestHelmValues(t *testing.T) {
 		"glance_api": "kata-clh",
 		"glance_tests": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/glance", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("glance_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Glance.Database)
