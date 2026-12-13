@@ -1,0 +1,10 @@
+---
+upgrade:
+  - |
+    OpenStack-Helm charts are now consumed as digest-pinned OCI artifacts from
+    ``ghcr.io/vexxhost/openstack-helm/<chart>`` instead of vendored copies in
+    ``charts/``. Upgrade to ``vexxhost.kubernetes >= 4.1.0`` and run the Helm
+    role before deploying these charts. The collection installs Helm 3.22.2,
+    which supports pulling OCI charts by digest. If you use a release manifest,
+    update it to include the new ``*_helm_chart`` entries. Mirror the charts
+    before upgrading disconnected clusters.

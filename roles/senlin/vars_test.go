@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestHelmValues(t *testing.T) {
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/senlin", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("senlin_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	assert.Equal(t, int32(2), vals.Conf.Senlin.API.Workers)
