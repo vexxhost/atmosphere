@@ -13,8 +13,7 @@
 # under the License.
 
 libvirt_helm_release_name: libvirt
-libvirt_helm_chart_path: "../../charts/libvirt/"
-libvirt_helm_chart_ref: /usr/local/src/libvirt
+libvirt_helm_chart_ref: "oci://{{ atmosphere_images['libvirt_helm_chart'] }}"
 
 libvirt_helm_release_namespace: openstack
 libvirt_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
