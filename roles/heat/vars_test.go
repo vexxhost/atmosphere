@@ -67,7 +67,7 @@ func TestHelmValues(t *testing.T) {
 		"heat_trusts": "kata-clh",
 	}
 
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/heat", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("heat_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Heat.Database)

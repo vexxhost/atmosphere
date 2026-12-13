@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestHelmValues(t *testing.T) {
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/memcached", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("memcached_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestAllPodsHaveRuntimeClass(t, vals)
