@@ -13,8 +13,7 @@
 # under the License.
 
 horizon_helm_release_name: horizon
-horizon_helm_chart_path: "../../charts/horizon/"
-horizon_helm_chart_ref: /usr/local/src/horizon
+horizon_helm_chart_ref: "oci://{{ atmosphere_images['horizon_helm_chart'] }}"
 
 horizon_helm_release_namespace: openstack
 horizon_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
