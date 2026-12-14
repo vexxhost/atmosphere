@@ -1,0 +1,8 @@
+---
+upgrade:
+  - |
+    OVN now uses election timers of 10 seconds for the northbound database
+    and 16 seconds for the southbound database. Upgrades apply these values
+    to existing clusters in steps. The probe intervals for ``ovn-northd``
+    and ``ovn-controller`` increase to 10 and 60 seconds. Set overrides in
+    ``ovn_helm_values.conf`` before upgrading to preserve custom settings.
