@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    OpenStack API readiness probes now request ``/healthcheck`` directly.
+    They avoid redirects from version discovery and report HTTP 503 when
+    the API container has a ``/tmp/healthcheck_disable`` file. Glance and
+    Neutron also treat HTTP errors as probe failures when using TLS.
