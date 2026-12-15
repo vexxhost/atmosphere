@@ -1,0 +1,538 @@
+--- a/barbican/templates/deployment-api.yaml
++++ b/barbican/templates/deployment-api.yaml
+@@ -85,5 +85,5 @@
+             httpGet:
+               scheme: HTTP
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "key_manager" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+           volumeMounts:
+--- a/barbican/values.yaml
++++ b/barbican/values.yaml
+@@ -296,4 +296,5 @@
+       /: barbican_version
+       /v1: barbican-api-keystone
++      /healthcheck: healthcheck
+     pipeline:barbican_version:
+       pipeline: cors http_proxy_to_wsgi versionapp
+@@ -310,4 +311,8 @@
+     app:versionapp:
+       paste.app_factory: barbican.api.app:create_version_app
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+     filter:simple:
+       paste.filter_factory: barbican.api.middleware.simple:SimpleFilter.factory
+--- a/cinder/templates/deployment-api.yaml
++++ b/cinder/templates/deployment-api.yaml
+@@ -101,5 +101,5 @@
+             httpGet:
+               scheme: {{ tuple "volume" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "volume" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+             initialDelaySeconds: 30
+@@ -107,5 +107,5 @@
+             httpGet:
+               scheme: {{ tuple "volume" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "volume" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+             initialDelaySeconds: 5
+--- a/cinder/values.yaml
++++ b/cinder/values.yaml
+@@ -441,4 +441,5 @@
+       /v2: openstack_volume_api_v2
+       /v3: openstack_volume_api_v3
++      /healthcheck: healthcheck
+     composite:openstack_volume_api_v1:
+       use: call:cinder.api.middleware.auth:pipeline_factory
+@@ -481,4 +482,8 @@
+     app:osvolumeversionapp:
+       paste.app_factory: cinder.api.versions:Versions.factory
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+     filter:keystonecontext:
+       paste.filter_factory: cinder.api.middleware.auth:CinderKeystoneContext.factory
+--- a/designate/templates/deployment-api.yaml
++++ b/designate/templates/deployment-api.yaml
+@@ -72,7 +72,9 @@
+             httpGet:
+               scheme: {{ tuple "dns" "internal" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "dns" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+           volumeMounts:
++            - name: pod-tmp
++              mountPath: /tmp
+             - name: designate-bin
+               mountPath: /tmp/designate-api.sh
+@@ -107,4 +109,6 @@
+ {{ if $mounts_designate_api.volumeMounts }}{{ toYaml $mounts_designate_api.volumeMounts | indent 12 }}{{ end }}
+       volumes:
++        - name: pod-tmp
++          emptyDir: {}
+         - name: pod-etc-designate
+           emptyDir: {}
+--- a/designate/values.yaml
++++ b/designate/values.yaml
+@@ -403,4 +403,5 @@
+       /v2: osapi_dns_v2
+       /admin: osapi_dns_admin
++      /healthcheck: healthcheck
+     composite:osapi_dns_versions:
+       use: call:designate.api.middleware:auth_pipeline_factory
+@@ -421,4 +422,8 @@
+     app:osapi_dns_app_admin:
+       paste.app_factory: designate.api.admin:factory
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+     filter:cors:
+       paste.filter_factory: oslo_middleware.cors:filter_factory
+--- a/glance/templates/deployment-api.yaml
++++ b/glance/templates/deployment-api.yaml
+@@ -19,9 +19,9 @@
+     - python
+     - -c
+-    - "import requests; requests.get('http://127.0.0.1:{{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}')"
++    - "import requests; requests.get('http://127.0.0.1:{{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}/healthcheck', timeout=2).raise_for_status()"
+ {{- else }}
+ httpGet:
+   scheme: {{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /
++  path: /healthcheck
+   port: {{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+ {{- end }}
+@@ -34,9 +34,9 @@
+     - python
+     - -c
+-    - "import requests; requests.get('http://127.0.0.1:{{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}')"
++    - "import requests; requests.get('http://127.0.0.1:{{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}/healthcheck', timeout=2).raise_for_status()"
+ {{- else }}
+ httpGet:
+   scheme: {{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /
++  path: /healthcheck
+   port: {{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+ {{- end }}
+--- a/glance/values.yaml
++++ b/glance/values.yaml
+@@ -129,20 +129,46 @@
+     append:
+   paste:
+-    pipeline:glance-api:
+-      pipeline: cors healthcheck http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context rootapp
+-    pipeline:glance-api-caching:
+-      pipeline: cors healthcheck http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context cache rootapp
+-    pipeline:glance-api-cachemanagement:
+-      pipeline: cors healthcheck http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context cache cachemanage rootapp
+-    pipeline:glance-api-keystone:
+-      pipeline: cors healthcheck http_proxy_to_wsgi versionnegotiation osprofiler authtoken audit context  rootapp
+-    pipeline:glance-api-keystone+caching:
+-      pipeline: cors healthcheck http_proxy_to_wsgi versionnegotiation osprofiler authtoken audit context cache rootapp
+-    pipeline:glance-api-keystone+cachemanagement:
+-      pipeline: cors healthcheck http_proxy_to_wsgi versionnegotiation osprofiler authtoken audit context cache cachemanage rootapp
+-    pipeline:glance-api-trusted-auth:
+-      pipeline: cors healthcheck http_proxy_to_wsgi versionnegotiation osprofiler context rootapp
+-    pipeline:glance-api-trusted-auth+cachemanagement:
+-      pipeline: cors healthcheck http_proxy_to_wsgi versionnegotiation osprofiler context cache cachemanage rootapp
++    composite:glance-api:
++      paste.composite_factory: glance.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    composite:glance-api-caching:
++      paste.composite_factory: glance.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    composite:glance-api-cachemanagement:
++      paste.composite_factory: glance.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    composite:glance-api-keystone:
++      paste.composite_factory: glance.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    composite:glance-api-keystone+caching:
++      paste.composite_factory: glance.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    composite:glance-api-keystone+cachemanagement:
++      paste.composite_factory: glance.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    composite:glance-api-trusted-auth:
++      paste.composite_factory: glance.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    composite:glance-api-trusted-auth+cachemanagement:
++      paste.composite_factory: glance.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    composite:api:
++      paste.composite_factory: glance.api:pipeline_factory
++      default: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context rootapp
++      caching: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context cache rootapp
++      cachemanagement: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context cache cachemanage rootapp
++      keystone: cors http_proxy_to_wsgi versionnegotiation osprofiler authtoken audit context rootapp
++      keystone+caching: cors http_proxy_to_wsgi versionnegotiation osprofiler authtoken audit context cache rootapp
++      keystone+cachemanagement: cors http_proxy_to_wsgi versionnegotiation osprofiler authtoken audit context cache cachemanage rootapp
++      trusted-auth: cors http_proxy_to_wsgi versionnegotiation osprofiler context rootapp
++      trusted-auth+cachemanagement: cors http_proxy_to_wsgi versionnegotiation osprofiler context cache cachemanage rootapp
+     composite:rootapp:
+       paste.composite_factory: glance.api:root_app_factory
+@@ -156,8 +182,8 @@
+     app:apiv2app:
+       paste.app_factory: glance.api.v2.router:API.factory
+-    filter:healthcheck:
+-      paste.filter_factory: oslo_middleware:Healthcheck.factory
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
+       backends: disable_by_file
+-      disable_by_file_path: /etc/glance/healthcheck_disable
++      disable_by_file_path: /tmp/healthcheck_disable
+     filter:versionnegotiation:
+       paste.filter_factory: glance.api.middleware.version_negotiation:VersionNegotiationFilter.factory
+--- a/heat/templates/deployment-api.yaml
++++ b/heat/templates/deployment-api.yaml
+@@ -85,10 +85,10 @@
+             httpGet:
+               scheme: {{ tuple "orchestration" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "orchestration" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+           livenessProbe:
+             httpGet:
+               scheme: {{ tuple "orchestration" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "orchestration" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+             initialDelaySeconds: 10
+--- a/heat/templates/deployment-cfn.yaml
++++ b/heat/templates/deployment-cfn.yaml
+@@ -85,10 +85,10 @@
+             httpGet:
+               scheme: {{ tuple "cloudformation" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "cloudformation" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+           livenessProbe:
+             httpGet:
+               scheme: {{ tuple "cloudformation" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "cloudformation" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+             initialDelaySeconds: 10
+--- a/heat/values.yaml
++++ b/heat/values.yaml
+@@ -282,13 +282,33 @@
+                 length: 40
+   paste:
+-    pipeline:heat-api:
++    composite:heat-api:
++      use: egg:Paste#urlmap
++      /: heat-api-pipeline
++      /healthcheck: healthcheck
++    composite:heat-api-standalone:
++      use: egg:Paste#urlmap
++      /: heat-api-standalone-pipeline
++      /healthcheck: healthcheck
++    composite:heat-api-custombackend:
++      use: egg:Paste#urlmap
++      /: heat-api-custombackend-pipeline
++      /healthcheck: healthcheck
++    composite:heat-api-cfn:
++      use: egg:Paste#urlmap
++      /: heat-api-cfn-pipeline
++      /healthcheck: healthcheck
++    composite:heat-api-cfn-standalone:
++      use: egg:Paste#urlmap
++      /: heat-api-cfn-standalone-pipeline
++      /healthcheck: healthcheck
++    pipeline:heat-api-pipeline:
+       pipeline: cors request_id faultwrap http_proxy_to_wsgi versionnegotiation osprofiler authurl authtoken audit context apiv1app
+-    pipeline:heat-api-standalone:
++    pipeline:heat-api-standalone-pipeline:
+       pipeline: cors request_id faultwrap http_proxy_to_wsgi versionnegotiation authurl authpassword context apiv1app
+-    pipeline:heat-api-custombackend:
++    pipeline:heat-api-custombackend-pipeline:
+       pipeline: cors request_id faultwrap versionnegotiation context custombackendauth apiv1app
+-    pipeline:heat-api-cfn:
++    pipeline:heat-api-cfn-pipeline:
+       pipeline: cors http_proxy_to_wsgi cfnversionnegotiation osprofiler ec2authtoken authtoken audit context apicfnv1app
+-    pipeline:heat-api-cfn-standalone:
++    pipeline:heat-api-cfn-standalone-pipeline:
+       pipeline: cors http_proxy_to_wsgi cfnversionnegotiation ec2authtoken context apicfnv1app
+     pipeline:heat-api-cloudwatch:
+@@ -305,4 +325,8 @@
+       paste.app_factory: heat.common.wsgi:app_factory
+       heat.app_factory: heat.api.cloudwatch:API
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+     filter:versionnegotiation:
+       paste.filter_factory: heat.common.wsgi:filter_factory
+--- a/keystone/templates/deployment-api.yaml
++++ b/keystone/templates/deployment-api.yaml
+@@ -16,5 +16,5 @@
+ httpGet:
+   scheme: {{ tuple "identity" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /v3/
++  path: /healthcheck
+   port: {{ tuple "identity" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+ {{- end }}
+--- a/keystone/values.yaml
++++ b/keystone/values.yaml
+@@ -533,4 +533,7 @@
+       # NOTE(rk760n): if you need auth notifications to be sent, uncomment it
+       # notification_opt_out: ""
++    healthcheck:
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+     token:
+       provider: fernet
+--- a/magnum/templates/deployment-api.yaml
++++ b/magnum/templates/deployment-api.yaml
+@@ -76,5 +76,5 @@
+             httpGet:
+               scheme: HTTP
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "container-infra" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+             initialDelaySeconds: 5
+--- a/magnum/values.yaml
++++ b/magnum/values.yaml
+@@ -53,6 +53,10 @@
+ conf:
+   paste:
+-    pipeline:main:
+-      pipeline: cors healthcheck request_id authtoken api_v1
++    composite:main:
++      paste.composite_factory: magnum.api:root_app_factory
++      /: api
++      /healthcheck: healthcheck
++    pipeline:api:
++      pipeline: cors request_id authtoken api_v1
+     app:api_v1:
+       paste.app_factory: magnum.api.app:app_factory
+@@ -65,8 +69,8 @@
+       paste.filter_factory: oslo_middleware.cors:filter_factory
+       oslo_config_project: magnum
+-    filter:healthcheck:
+-      paste.filter_factory: oslo_middleware:Healthcheck.factory
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
+       backends: disable_by_file
+-      disable_by_file_path: /etc/magnum/healthcheck_disable
++      disable_by_file_path: /tmp/healthcheck_disable
+   policy: {}
+   magnum:
+--- a/manila/templates/deployment-api.yaml
++++ b/manila/templates/deployment-api.yaml
+@@ -84,5 +84,5 @@
+             httpGet:
+               scheme: HTTP
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "share" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+           volumeMounts:
+--- a/manila/values.yaml
++++ b/manila/values.yaml
+@@ -412,5 +412,53 @@
+
+ conf:
+-  paste: {}
++  paste:
++    composite:osapi_share:
++      use: call:manila.api:root_app_factory
++      /: apiversions
++      /healthcheck: healthcheck
++      /v1: openstack_share_api
++      /v2: openstack_share_api_v2
++    composite:openstack_share_api:
++      use: call:manila.api.middleware.auth:pipeline_factory
++      noauth: cors faultwrap http_proxy_to_wsgi sizelimit osprofiler noauth api
++      keystone: cors faultwrap http_proxy_to_wsgi sizelimit osprofiler authtoken keystonecontext api
++      keystone_nolimit: cors faultwrap http_proxy_to_wsgi sizelimit osprofiler authtoken keystonecontext api
++    composite:openstack_share_api_v2:
++      use: call:manila.api.middleware.auth:pipeline_factory
++      noauth: cors faultwrap http_proxy_to_wsgi sizelimit osprofiler noauth apiv2
++      noauthv2: cors faultwrap http_proxy_to_wsgi sizelimit osprofiler noauthv2 apiv2
++      keystone: cors faultwrap http_proxy_to_wsgi sizelimit osprofiler authtoken keystonecontext apiv2
++      keystone_nolimit: cors faultwrap http_proxy_to_wsgi sizelimit osprofiler authtoken keystonecontext apiv2
++    filter:faultwrap:
++      paste.filter_factory: manila.api.middleware.fault:FaultWrapper.factory
++    filter:noauth:
++      paste.filter_factory: manila.api.middleware.auth:NoAuthMiddleware.factory
++    filter:noauthv2:
++      paste.filter_factory: manila.api.middleware.auth:NoAuthMiddlewarev2_60.factory
++    filter:sizelimit:
++      paste.filter_factory: oslo_middleware.sizelimit:RequestBodySizeLimiter.factory
++    filter:osprofiler:
++      paste.filter_factory: osprofiler.web:WsgiMiddleware.factory
++    filter:http_proxy_to_wsgi:
++      paste.filter_factory: oslo_middleware.http_proxy_to_wsgi:HTTPProxyToWSGI.factory
++    app:api:
++      paste.app_factory: manila.api.v1.router:APIRouter.factory
++    app:apiv2:
++      paste.app_factory: manila.api.v2.router:APIRouter.factory
++    pipeline:apiversions:
++      pipeline: cors faultwrap http_proxy_to_wsgi osshareversionapp
++    app:osshareversionapp:
++      paste.app_factory: manila.api.versions:VersionsRouter.factory
++    filter:keystonecontext:
++      paste.filter_factory: manila.api.middleware.auth:ManilaKeystoneContext.factory
++    filter:authtoken:
++      paste.filter_factory: keystonemiddleware.auth_token:filter_factory
++    filter:cors:
++      paste.filter_factory: oslo_middleware.cors:filter_factory
++      oslo_config_project: manila
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+   policy: {}
+   manila_sudoers: |
+--- a/neutron/templates/deployment-server.yaml
++++ b/neutron/templates/deployment-server.yaml
+@@ -19,10 +19,10 @@
+     - python
+     - -c
+-    - "import requests; requests.get('http://127.0.0.1:{{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}')"
++    - "import requests; requests.get('http://127.0.0.1:{{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}/healthcheck', timeout=2).raise_for_status()"
+ initialDelaySeconds: 30
+ {{- else }}
+ httpGet:
+   scheme: {{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /
++  path: /healthcheck
+   port: {{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+ {{- end }}
+@@ -34,10 +34,10 @@
+     - python
+     - -c
+-    - "import requests; requests.get('http://127.0.0.1:{{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}')"
++    - "import requests; requests.get('http://127.0.0.1:{{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}/healthcheck', timeout=2).raise_for_status()"
+ initialDelaySeconds: 30
+ {{- else }}
+ httpGet:
+   scheme: {{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /
++  path: /healthcheck
+   port: {{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+ {{- end }}
+@@ -143,5 +143,5 @@
+             httpGet:
+               scheme: HTTPS
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "network" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+           command:
+--- a/neutron/values.yaml
++++ b/neutron/values.yaml
+@@ -1405,4 +1405,5 @@
+       /: neutronversions_composite
+       /v2.0: neutronapi_v2_0
++      /healthcheck: healthcheck
+     composite:neutronapi_v2_0:
+       use: call:neutron.auth:pipeline_factory
+@@ -1435,4 +1436,8 @@
+     app:neutronapiapp_v2_0:
+       paste.app_factory: neutron.api.v2.router:APIRouter.factory
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+     filter:osprofiler:
+       paste.filter_factory: osprofiler.web:WsgiMiddleware.factory
+--- a/nova/templates/deployment-api-metadata.yaml
++++ b/nova/templates/deployment-api-metadata.yaml
+@@ -16,5 +16,5 @@
+ httpGet:
+   scheme: {{ tuple "compute_metadata" "service" "metadata" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /
++  path: /healthcheck
+   port: {{ .Values.network.metadata.port }}
+ {{- end }}
+@@ -23,5 +23,5 @@
+ httpGet:
+   scheme: {{ tuple "compute_metadata" "service" "metadata" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /
++  path: /healthcheck
+   port: {{ .Values.network.metadata.port }}
+ {{- end }}
+--- a/nova/templates/deployment-api-osapi.yaml
++++ b/nova/templates/deployment-api-osapi.yaml
+@@ -16,5 +16,5 @@
+ httpGet:
+   scheme: {{ tuple "compute" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /
++  path: /healthcheck
+   port: {{ tuple "compute" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+ {{- end }}
+@@ -23,5 +23,5 @@
+ httpGet:
+   scheme: {{ tuple "compute" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-  path: /
++  path: /healthcheck
+   port: {{ tuple "compute" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+ {{- end }}
+--- a/nova/values.yaml
++++ b/nova/values.yaml
+@@ -833,4 +833,5 @@
+       use: egg:Paste#urlmap
+       /: meta
++      /healthcheck: healthcheck
+     pipeline:meta:
+       pipeline: cors metaapp
+@@ -842,4 +843,5 @@
+       /v2: openstack_compute_api_v21_legacy_v2_compatible
+       /v2.1: openstack_compute_api_v21
++      /healthcheck: healthcheck
+     composite:openstack_compute_api_v21:
+       use: call:nova.api.auth:pipeline_factory_v21
+@@ -870,4 +872,8 @@
+     app:oscomputeversionapp:
+       paste.app_factory: nova.api.openstack.compute.versions:Versions.factory
++    app:healthcheck:
++      paste.app_factory: oslo_middleware:Healthcheck.app_factory
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+     filter:cors:
+       paste.filter_factory: oslo_middleware.cors:filter_factory
+--- a/octavia/templates/deployment-api.yaml
++++ b/octavia/templates/deployment-api.yaml
+@@ -77,7 +77,9 @@
+             httpGet:
+               scheme: {{ tuple "load_balancer" "internal" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+-              path: /
++              path: /healthcheck
+               port: {{ tuple "load_balancer" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+           volumeMounts:
++            - name: pod-tmp
++              mountPath: /tmp
+             - name: pod-etc-octavia
+               mountPath: /etc/octavia
+@@ -102,4 +104,6 @@
+ {{ if $mounts_octavia_api.volumeMounts }}{{ toYaml $mounts_octavia_api.volumeMounts | indent 12 }}{{ end }}
+       volumes:
++        - name: pod-tmp
++          emptyDir: {}
+         - name: pod-etc-octavia
+           emptyDir: {}
+--- a/octavia/values.yaml
++++ b/octavia/values.yaml
+@@ -224,4 +224,8 @@
+       api_handler: queue_producer
+       bind_host: 0.0.0.0
++      healthcheck_enabled: true
++    healthcheck:
++      backends: disable_by_file
++      disable_by_file_path: /tmp/healthcheck_disable
+     database:
+       max_retries: -1
