@@ -5,6 +5,25 @@ Maintenance Guide
 This guide provides instructions for regular maintenance tasks necessary to
 ensure the smooth and secure operation of the system.
 
+*****************
+API Health Checks
+*****************
+
+Barbican, Cinder, Designate, Glance, Heat (including CloudFormation),
+Keystone, Magnum, Manila, Neutron, Nova (including metadata), and Octavia
+use ``/healthcheck`` for API readiness. HTTP 200 means an API worker can
+serve the request. The probe does not test authentication, the database,
+or the message queue.
+
+The API returns HTTP 503 while ``/tmp/healthcheck_disable`` exists inside
+the API container. Remove this file to restore the probe. The writable
+``/tmp`` volume survives container restarts within the same pod.
+
+.. warning::
+
+   Cinder, Glance, Heat, Keystone, Neutron, and Nova also use this endpoint
+   for liveness. Leaving the file in place can cause repeated restarts.
+
 ********************************
 Evacuating Nodes for Maintenance
 ********************************
