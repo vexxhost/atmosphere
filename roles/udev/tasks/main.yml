@@ -18,3 +18,25 @@
     group: root
     mode: "0644"
   notify: Reload udev
+
+- name: Install UDP RSS helper script
+  ansible.builtin.copy:
+    src: atmosphere-udp-rss
+    dest: /usr/local/sbin/atmosphere-udp-rss
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Add udev rules for 4-tuple UDP RSS hashing
+  ansible.builtin.copy:
+    src: 99-udp-rss.rules
+    dest: /etc/udev/rules.d/99-udp-rss.rules
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload udev
+
+- name: Apply 4-tuple UDP RSS hashing
+  ansible.builtin.command: /usr/local/sbin/atmosphere-udp-rss
+  register: _udev_udp_rss
+  changed_when: _udev_udp_rss.stdout != ""

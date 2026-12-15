@@ -1,0 +1,36 @@
+#!/bin/sh
+
+PATH="${PATH:+${PATH}:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+command -v ethtool >/dev/null 2>&1 || exit 0
+
+tune_interface() {
+  iface="$1"
+  [ -e "/sys/class/net/${iface}/device" ] || return 0
+  [ ! -e "/sys/class/net/${iface}/device/physfn" ] || return 0
+
+  for proto in udp4 udp6; do
+    current=$(ethtool -n "${iface}" rx-flow-hash "${proto}" 2>/dev/null) || continue
+    case "${current}" in
+      *"None"* | *"IP SA"*"IP DA"*"src port"*"dst port"*) continue ;;
+    esac
+    ethtool -N "${iface}" rx-flow-hash "${proto}" sdfn 2>/dev/null || continue
+    after=$(ethtool -n "${iface}" rx-flow-hash "${proto}" 2>/dev/null) || continue
+    case "${after}" in
+      *"IP SA"*"IP DA"*"src port"*"dst port"*) printf '%s %s\n' "${iface}" "${proto}" ;;
+    esac
+  done
+}
+
+if [ "$#" -gt 0 ]; then
+  for iface in "$@"; do
+    tune_interface "${iface}"
+  done
+else
+  for dev in /sys/class/net/*; do
+    [ -e "${dev}/device" ] || continue
+    [ ! -e "${dev}/device/physfn" ] || continue
+    tune_interface "$(basename "${dev}")"
+  done
+fi
