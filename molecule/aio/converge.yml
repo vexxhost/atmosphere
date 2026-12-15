@@ -28,13 +28,11 @@
   ansible.builtin.import_playbook: vexxhost.atmosphere.monitoring
 
 # Temporary until the chart versions from the dependency reach GHCR.
-- name: Test the OpenStack-Helm health checks in AIO
+- name: Test the OpenStack-Helm checkout prepared by Zuul
   hosts: controllers[0]
-  become: true
   gather_facts: false
-  roles:
-    - vexxhost.atmosphere.defaults
   vars:
+    healthcheck_chart_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') | dirname }}/openstack-helm"
     healthcheck_charts:
       - barbican
       - cinder
@@ -48,51 +46,24 @@
       - nova
       - octavia
   tasks:
-    - name: Create a workspace for the candidate charts
-      ansible.builtin.tempfile:
-        state: directory
-      register: _healthcheck_dir
-
-    - name: Unpack the charts pinned by this release
+    - name: Build the local Helm toolkit dependency once per chart
       ansible.builtin.command:
-        argv:
-          - helm
-          - pull
-          - "oci://{{ atmosphere_images[item ~ '_helm_chart'] }}"
-          - --untar
-          - --untardir
-          - "{{ _healthcheck_dir.path }}"
+        cmd: helm dependency build --skip-refresh
+        chdir: "{{ healthcheck_chart_dir }}/{{ item }}"
+        creates: charts/helm-toolkit-*.tgz
       loop: "{{ healthcheck_charts }}"
-
-    - name: Copy the health check changes
-      ansible.builtin.copy:
-        src: healthcheck.patch
-        dest: "{{ _healthcheck_dir.path }}/healthcheck.patch"
-        mode: "0600"
-
-    - name: Apply the changes to the AIO charts
-      ansible.builtin.command:
-        cmd: git apply healthcheck.patch
-        chdir: "{{ _healthcheck_dir.path }}"
-
-    - name: Verify the changed files against OpenStack-Helm c1e5edf00b2a82b20ff2e534cc86347e195d5519
-      ansible.builtin.command:
-        cmd: sha256sum -c -
-        chdir: "{{ _healthcheck_dir.path }}"
-        stdin: "{{ lookup('ansible.builtin.file', 'healthcheck.sha256') }}"
-      changed_when: false
 
     - name: Check the Designate probe without deploying a DNS backend
       ansible.builtin.command:
         cmd: helm template designate ./designate --namespace openstack --show-only templates/deployment-api.yaml
-        chdir: "{{ _healthcheck_dir.path }}"
+        chdir: "{{ healthcheck_chart_dir }}"
       register: _designate_api
       changed_when: false
       failed_when: "_designate_api.rc != 0 or 'path: /healthcheck' not in _designate_api.stdout"
 
-    - name: Deploy the verified local charts in this scenario
+    - name: Deploy the dependency checkout in this scenario
       ansible.builtin.set_fact:
-        "{{ item }}_helm_chart_ref": "{{ _healthcheck_dir.path }}/{{ item }}"
+        "{{ item }}_helm_chart_ref": "{{ healthcheck_chart_dir }}/{{ item }}"
       loop: "{{ healthcheck_charts }}"
 
 - name: Deploy OpenStack
