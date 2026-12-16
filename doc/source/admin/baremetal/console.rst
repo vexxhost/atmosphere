@@ -9,6 +9,10 @@ Dell iDRAC, HPE iLO and Supermicro BMCs through Redfish.
 Graphical consoles need Ironic and Nova from the OpenStack 2026.1 release or
 later.
 
+Each console container requests a quarter of a CPU and can use up to one CPU
+by default. To change the limit, set
+``ironic_helm_values.console.container.resources.limits.cpu`` in your inventory.
+
 Open a console on a bare metal instance
 =======================================
 
