@@ -5,6 +5,26 @@ Maintenance Guide
 This guide provides instructions for regular maintenance tasks necessary to
 ensure the smooth and secure operation of the system.
 
+***********************
+OpenStack API Readiness
+***********************
+
+The API pods for Barbican, Cinder, Designate, Glance, Heat, Keystone,
+Magnum, Manila, Neutron, Nova and Octavia use ``/healthcheck`` for
+readiness. The endpoint checks whether the API process can respond.
+It does not check the database or other dependencies.
+
+Creating ``/tmp/healthcheck_disable`` in an API container makes the
+endpoint return HTTP 503. Kubernetes removes the pod from service after
+its readiness probe fails the configured number of times. Remove the file
+to let the pod receive traffic again.
+
+.. warning::
+
+   Cinder, Glance, Heat, Neutron and Nova also use this endpoint for
+   liveness. Leaving the file in place can cause repeated container
+   restarts because the file survives a restart within the same pod.
+
 ********************************
 Evacuating Nodes for Maintenance
 ********************************
