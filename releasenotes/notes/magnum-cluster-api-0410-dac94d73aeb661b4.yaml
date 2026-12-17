@@ -1,0 +1,17 @@
+---
+features:
+  - |
+    Magnum now uses ``magnum-cluster-api`` 0.41.0. Cluster upgrades can
+    apply new control plane and worker flavors from the target cluster
+    template. The CNI add-on provider manages Cilium and Calico upgrades.
+fixes:
+  - |
+    Magnum checks the Nova ``server_group_members`` quota before creating
+    clusters or node groups and before scaling up. Requests that exceed
+    the quota fail before provisioning resources.
+upgrade:
+  - |
+    Run the Magnum role to install the Helm and CNI add-on providers and
+    enable Cluster API RuntimeSDK before using the new Magnum image. Sites
+    using a local registry must mirror both controller images as well as
+    the Magnum image.
