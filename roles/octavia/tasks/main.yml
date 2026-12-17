@@ -100,6 +100,24 @@
   delay: 5
   until: _octavia_admin_compute_quotaset is not failed
 
+- name: Read Valkey Sentinel authentication secret
+  run_once: true
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: valkey-sentinel-auth
+    namespace: openstack
+  register: _octavia_valkey_sentinel_secret
+
+- name: Set Valkey Sentinel password fact
+  run_once: true
+  ansible.builtin.set_fact:
+    _octavia_valkey_sentinel_password: "{{ _octavia_valkey_sentinel_secret.resources[0].data['sentinel'] | b64decode }}"
+  when:
+    - _octavia_valkey_sentinel_secret.resources | length > 0
+    - "'sentinel' in _octavia_valkey_sentinel_secret.resources[0].data"
+  no_log: true
+
 - name: Deploy Helm chart
   run_once: true
   kubernetes.core.helm:
