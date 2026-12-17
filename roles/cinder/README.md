@@ -14,6 +14,27 @@ Custom rules set through `cinder_helm_values.conf.policy` still apply.
 
 ## Operations
 
+### Adjusting API probe delays
+
+If `cinder-api` needs more time to start, set the initial delays in seconds
+in your inventory. Liveness defaults to 5 seconds and readiness to 30 seconds.
+This example delays the first liveness check for two minutes and the first
+readiness check for one minute:
+
+```yaml
+cinder_helm_values:
+  pod:
+    probes:
+      api:
+        cinder-api:
+          liveness:
+            params:
+              initialDelaySeconds: 120
+          readiness:
+            params:
+              initialDelaySeconds: 60
+```
+
 ### Auditing orphan attachments
 
 It's possible that over time, there are some volumes that have attachments which
