@@ -1,0 +1,92 @@
+# Copyright (c) 2026 VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License"); you may
+# not use this file except in compliance with the License. You may obtain
+# a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+# WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+# License for the specific language governing permissions and limitations
+# under the License.
+
+- name: Wait for gateway DaemonSet controller to observe latest generation
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: DaemonSet
+    name: "{{ _ovn_gw_ds.metadata.name }}"
+    namespace: "{{ ovn_helm_release_namespace }}"
+    kubeconfig: "{{ ovn_helm_kubeconfig }}"
+  register: _ovn_gw_ds_observed
+  until: >-
+    _ovn_gw_ds_observed.resources | length > 0
+    and (_ovn_gw_ds_observed.resources[0].status.observedGeneration | default(0) | int)
+      >= (_ovn_gw_ds_observed.resources[0].metadata.generation | int)
+  retries: 12
+  delay: 5
+
+- name: Wait for gateway DaemonSet controller revision to be created
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: ControllerRevision
+    namespace: "{{ ovn_helm_release_namespace }}"
+    kubeconfig: "{{ ovn_helm_kubeconfig }}"
+  register: _ovn_gw_revisions
+  until: >-
+    (
+      _ovn_gw_revisions.resources
+      | map(attribute='metadata')
+      | selectattr('ownerReferences', 'defined')
+      | map(attribute='ownerReferences')
+      | flatten
+      | selectattr('uid', 'equalto', _ovn_gw_ds.metadata.uid)
+      | list
+      | length
+    ) > 0
+  retries: 12
+  delay: 5
+
+- name: Determine target controller-revision-hash for gateway DaemonSet
+  ansible.builtin.set_fact:
+    _ovn_gw_target_revision_hash: >-
+      {%- set owned = [] -%}
+      {%- for rev in _ovn_gw_revisions.resources -%}
+        {%- if (rev.metadata.ownerReferences | default([]) | selectattr('uid', 'equalto', _ovn_gw_ds.metadata.uid) | list | length) > 0 -%}
+          {%- set _ = owned.append(rev) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ (owned | sort(attribute='revision', reverse=true) | first).metadata.labels['controller-revision-hash'] | trim }}
+
+- name: List gateway ovn-controller pods for DaemonSet
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Pod
+    namespace: "{{ ovn_helm_release_namespace }}"
+    label_selectors:
+      - application=ovn
+      - component=ovn-controller
+      - ovn-controller-role=gateway
+    kubeconfig: "{{ ovn_helm_kubeconfig }}"
+  register: _ovn_gw_pods
+
+- name: Identify outdated gateway ovn-controller pods owned by this DaemonSet
+  ansible.builtin.set_fact:
+    _ovn_gw_outdated_pods_json: >-
+      {%- set outdated = [] -%}
+      {%- for pod in (_ovn_gw_pods.resources | selectattr('spec.nodeName', 'defined') | sort(attribute='spec.nodeName')) -%}
+        {%- set owned = (pod.metadata.ownerReferences | default([]) | selectattr('uid', 'equalto', _ovn_gw_ds.metadata.uid) | list | length) > 0 -%}
+        {%- set rev = (pod.metadata.labels | default({})).get('controller-revision-hash', '') -%}
+        {%- if owned and rev != _ovn_gw_target_revision_hash -%}
+          {%- set _ = outdated.append({'name': pod.metadata.name, 'node': pod.spec.nodeName}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ outdated | to_json }}
+
+- name: Replace outdated gateway ovn-controller pods sequentially
+  ansible.builtin.include_tasks: rollout_gateway_pod.yml
+  loop: "{{ _ovn_gw_outdated_pods_json | from_json }}"
+  loop_control:
+    loop_var: _ovn_gw_pod
+    label: "{{ _ovn_gw_pod.node }} ({{ _ovn_gw_pod.name }})"

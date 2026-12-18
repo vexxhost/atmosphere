@@ -1,0 +1,11 @@
+---
+features:
+  - |
+    Added ``ovn_controller_gw_dedicated_daemonset`` (default ``false``) and
+    ``ovn_controller_gw_update_strategy`` (``RollingUpdate`` or ``OnDelete``)
+    to ``roles/ovn`` so gateway nodes can run in a dedicated
+    ``ovn-controller-gw`` DaemonSet isolated from compute rollouts and
+    per-host ``ovn_controller`` overrides. When ``OnDelete`` is selected,
+    the role rolls outdated gateway pods one node at a time, waiting for
+    readiness and a configurable settle period
+    (``ovn_controller_gw_settle_delay``) between gateways.

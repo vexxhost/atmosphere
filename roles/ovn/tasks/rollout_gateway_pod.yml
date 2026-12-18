@@ -1,0 +1,59 @@
+# Copyright (c) 2026 VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License"); you may
+# not use this file except in compliance with the License. You may obtain
+# a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+# WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+# License for the specific language governing permissions and limitations
+# under the License.
+
+- name: Delete outdated gateway ovn-controller pod
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Pod
+    name: "{{ _ovn_gw_pod.name }}"
+    namespace: "{{ ovn_helm_release_namespace }}"
+    state: absent
+    kubeconfig: "{{ ovn_helm_kubeconfig }}"
+
+- name: Wait for replacement gateway ovn-controller pod to become Ready
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Pod
+    namespace: "{{ ovn_helm_release_namespace }}"
+    label_selectors:
+      - application=ovn
+      - component=ovn-controller
+      - ovn-controller-role=gateway
+      - "controller-revision-hash={{ _ovn_gw_target_revision_hash }}"
+    field_selectors:
+      - "spec.nodeName={{ _ovn_gw_pod.node }}"
+    kubeconfig: "{{ ovn_helm_kubeconfig }}"
+  register: _ovn_gw_replacement_pods
+  until: >-
+    (
+      _ovn_gw_replacement_pods.resources
+      | rejectattr('metadata.deletionTimestamp', 'defined')
+      | selectattr('status.phase', 'defined')
+      | selectattr('status.phase', 'equalto', 'Running')
+      | map(attribute='status')
+      | selectattr('conditions', 'defined')
+      | map(attribute='conditions')
+      | flatten
+      | selectattr('type', 'equalto', 'Ready')
+      | selectattr('status', 'equalto', 'True')
+      | list
+      | length
+    ) > 0
+  retries: "{{ ovn_controller_gw_rollout_retries }}"
+  delay: "{{ ovn_controller_gw_rollout_delay }}"
+
+- name: Wait for gateway dataplane and BFD sessions to settle before next node
+  ansible.builtin.pause:
+    seconds: "{{ ovn_controller_gw_settle_delay | int }}"
+  when: (ovn_controller_gw_settle_delay | int) > 0

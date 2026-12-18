@@ -66,3 +66,29 @@
     create_namespace: true
     kubeconfig: "{{ ovn_helm_kubeconfig }}"
     values: "{{ _ovn_helm_values | combine(ovn_helm_values, recursive=True) }}"
+
+- name: Roll out dedicated gateway ovn-controller pods sequentially
+  run_once: true
+  when:
+    - atmosphere_network_backend == 'ovn'
+    - ovn_controller_gw_dedicated_daemonset | bool
+    - ovn_controller_gw_update_strategy == 'OnDelete'
+  block:
+    - name: List dedicated gateway ovn-controller DaemonSets
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: DaemonSet
+        namespace: "{{ ovn_helm_release_namespace }}"
+        label_selectors:
+          - application=ovn
+          - component=ovn-controller
+          - ovn-controller-role=gateway
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+      register: _ovn_controller_gw_daemonsets
+
+    - name: Roll out outdated pods for each gateway DaemonSet one node at a time
+      ansible.builtin.include_tasks: rollout_gateway_daemonset.yml
+      loop: "{{ _ovn_controller_gw_daemonsets.resources | sort(attribute='metadata.name') }}"
+      loop_control:
+        loop_var: _ovn_gw_ds
+        label: "{{ _ovn_gw_ds.metadata.name }}"

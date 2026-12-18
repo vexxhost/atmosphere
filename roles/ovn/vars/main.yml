@@ -64,5 +64,11 @@ _ovn_helm_values:
     sidecars:
       ovn_logging_parser: "{{ ovn_network_logging_parser_enabled }}"
       vector: "{{ ovn_network_logging_parser_enabled }}"
+    lifecycle:
+      upgrades:
+        daemonsets:
+          ovn_controller_gw:
+            pod_replacement_strategy: "{{ ovn_controller_gw_update_strategy }}"
   manifests:
     daemonset_ovn_bgp_agent: "{{ ovn_bgp_agent_enabled | default(false) }}"
+    daemonset_ovn_controller_gw: "{{ ovn_controller_gw_dedicated_daemonset | bool }}"
