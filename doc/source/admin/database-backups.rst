@@ -215,15 +215,22 @@ This example is for relatively large clusters with a lot of data.
       configuration: |
         [mysqld]
         max_connections=8192
-        innodb_buffer_pool_size=8G
         # Skip reverse DNS lookup of clients
         skip-name-resolve
         pxc_strict_mode=MASTER
-        innodb_buffer_pool_instances=4
+        innodb_flush_log_at_trx_commit=2
+        sync_binlog=0
+        binlog_expire_logs_seconds=259200
+        binlog_space_limit=20G
+        innodb_buffer_pool_size=8G
+        innodb_buffer_pool_instances=8
+        innodb_redo_log_capacity=2G
+        innodb_flush_method=O_DIRECT_NO_FSYNC
         innodb_thread_concurrency=4
         innodb_flush_sync=OFF
-        wsrep_applier_threads=4
+        wsrep_applier_threads=8
         wsrep_restart_replica=ON
+        wsrep_provider_options="pc.weight=10; gcache.size=1G"
         [sst]
         # We are using huge value for sst idle timeout because
         # script which is responsible for backup restoration size
