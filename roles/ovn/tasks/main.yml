@@ -56,6 +56,215 @@
         fail_msg: "Failed to pull ovn-controller image"
         success_msg: "Successfully pulled ovn-controller image"
 
+- name: Inspect existing OVN workloads for major upgrade detection
+  run_once: true
+  when: atmosphere_network_backend == 'ovn'
+  block:
+    - name: Check if ovn-controller DaemonSet exists
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: DaemonSet
+        namespace: "{{ ovn_helm_release_namespace }}"
+        name: ovn-controller
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+      register: _ovn_controller_upgrade_ds_info
+
+    - name: Check if ovn-northd Deployment exists
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        namespace: "{{ ovn_helm_release_namespace }}"
+        name: ovn-northd
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+      register: _ovn_northd_deploy_info
+
+    - name: Check if ovn-ovsdb-nb StatefulSet exists
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: StatefulSet
+        namespace: "{{ ovn_helm_release_namespace }}"
+        name: ovn-ovsdb-nb
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+      register: _ovn_ovsdb_nb_sts_info
+
+    - name: Check if ovn-ovsdb-sb StatefulSet exists
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: StatefulSet
+        namespace: "{{ ovn_helm_release_namespace }}"
+        name: ovn-ovsdb-sb
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+      register: _ovn_ovsdb_sb_sts_info
+
+    - name: Record whether ovn-controller DaemonSet is present
+      ansible.builtin.set_fact:
+        _ovn_controller_ds_present: "{{ _ovn_controller_upgrade_ds_info.resources | default([]) | length > 0 }}"
+
+- name: Run preflight checks before major OVN upgrade
+  run_once: true
+  when:
+    - atmosphere_network_backend == 'ovn'
+    - _ovn_is_major_upgrade | bool
+  block:
+    - name: List ovn-ovsdb-nb pods
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ ovn_helm_release_namespace }}"
+        label_selectors:
+          - application=ovn
+          - component=ovn-ovsdb-nb
+          - "release_group={{ ovn_helm_release_name }}"
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+      register: _ovn_ovsdb_nb_pods
+
+    - name: Select a Ready ovn-ovsdb-nb pod
+      ansible.builtin.set_fact:
+        _ovn_ovsdb_nb_pod: >-
+          {%- set ready = namespace(names=[]) -%}
+          {%- for pod in _ovn_ovsdb_nb_pods.resources | default([]) -%}
+            {%- if (pod.status.phase | default('')) == 'Running'
+                   and (pod.status.conditions | default([])
+                        | selectattr('type', 'equalto', 'Ready')
+                        | selectattr('status', 'equalto', 'True')
+                        | list | length > 0) -%}
+              {%- set ready.names = ready.names + [pod.metadata.name] -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ ready.names | first | default('', true) }}
+
+    - name: Assert a Ready ovn-ovsdb-nb pod is available for preflight checks
+      ansible.builtin.assert:
+        that:
+          - _ovn_ovsdb_nb_pod | length > 0
+        fail_msg: >-
+          No Ready ovn-ovsdb-nb pod found in namespace {{ ovn_helm_release_namespace }}
+          to run OVN major-version upgrade preflight checks.
+        quiet: true
+
+    - name: Check for NB localnet ports with tag set and tag_request unset
+      kubernetes.core.k8s_exec:
+        namespace: "{{ ovn_helm_release_namespace }}"
+        pod: "{{ _ovn_ovsdb_nb_pod }}"
+        container: ovsdb
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+        command: >-
+          ovn-nbctl --db=unix:/var/run/ovn/ovnnb_db.sock --no-leader-only
+          --bare --columns=name find Logical_Switch_Port type=localnet tag!=[] tag_request=[]
+      register: _ovn_preflight_localnet_tags
+      changed_when: false
+
+    - name: Assert zero NB localnet ports have tag set without tag_request
+      ansible.builtin.assert:
+        that:
+          - _ovn_preflight_localnet_tags.stdout | trim | length == 0
+        fail_msg: >-
+          Found OVN Northbound localnet Logical_Switch_Port rows with tag set and
+          tag_request unset ({{ _ovn_preflight_localnet_tags.stdout_lines | join(', ') }}).
+          Upgrading to OVN 26.03+ clears Logical_Switch_Port.tag when tag_request is unset
+          (Launchpad Bug #2172909). Ensure Neutron's OVN maintenance worker completes the
+          tag_request backfill before upgrading OVN.
+        quiet: true
+
+    - name: List ovn-ovsdb-sb pods
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ ovn_helm_release_namespace }}"
+        label_selectors:
+          - application=ovn
+          - component=ovn-ovsdb-sb
+          - "release_group={{ ovn_helm_release_name }}"
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+      register: _ovn_ovsdb_sb_pods
+
+    - name: Select a Ready ovn-ovsdb-sb pod
+      ansible.builtin.set_fact:
+        _ovn_ovsdb_sb_pod: >-
+          {%- set ready = namespace(names=[]) -%}
+          {%- for pod in _ovn_ovsdb_sb_pods.resources | default([]) -%}
+            {%- if (pod.status.phase | default('')) == 'Running'
+                   and (pod.status.conditions | default([])
+                        | selectattr('type', 'equalto', 'Ready')
+                        | selectattr('status', 'equalto', 'True')
+                        | list | length > 0) -%}
+              {%- set ready.names = ready.names + [pod.metadata.name] -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ ready.names | first | default('', true) }}
+
+    - name: Assert a Ready ovn-ovsdb-sb pod is available for preflight checks
+      ansible.builtin.assert:
+        that:
+          - _ovn_ovsdb_sb_pod | length > 0
+        fail_msg: >-
+          No Ready ovn-ovsdb-sb pod found in namespace {{ ovn_helm_release_namespace }}
+          to run OVN major-version upgrade preflight checks.
+        quiet: true
+
+    - name: Check for SB Encap rows using removed STT encapsulation type
+      kubernetes.core.k8s_exec:
+        namespace: "{{ ovn_helm_release_namespace }}"
+        pod: "{{ _ovn_ovsdb_sb_pod }}"
+        container: ovsdb
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+        command: >-
+          ovn-sbctl --db=unix:/var/run/ovn/ovnsb_db.sock --no-leader-only
+          --bare --columns=chassis_name,ip find Encap type=stt
+      register: _ovn_preflight_stt_encaps
+      changed_when: false
+
+    - name: Assert zero SB Encap rows use STT
+      ansible.builtin.assert:
+        that:
+          - _ovn_preflight_stt_encaps.stdout | trim | length == 0
+        fail_msg: >-
+          Found OVN Southbound Encap rows using type=stt
+          ({{ _ovn_preflight_stt_encaps.stdout_lines | join(', ') }}).
+          STT was removed in OVN Southbound schema 21.8.0; migrate encapsulations away
+          from STT and compact the Southbound database before upgrading OVN.
+        quiet: true
+
+- name: Stage 1 upgrade of ovn-controller before OVSDB and ovn-northd
+  run_once: true
+  when:
+    - atmosphere_network_backend == 'ovn'
+    - _ovn_is_major_upgrade | bool
+  block:
+    - name: Upgrade ovn-controller DaemonSet while pinning OVSDB and ovn-northd images
+      kubernetes.core.helm:
+        name: "{{ ovn_helm_release_name }}"
+        chart_ref: "{{ ovn_helm_chart_ref }}"
+        release_namespace: "{{ ovn_helm_release_namespace }}"
+        create_namespace: true
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+        values: >-
+          {{ _ovn_merged_helm_values | combine({
+               'images': {
+                 'tags': {
+                   'ovn_ovsdb_nb': _ovn_current_ovsdb_nb_image,
+                   'ovn_ovsdb_sb': _ovn_current_ovsdb_sb_image,
+                   'ovn_northd': _ovn_current_northd_image,
+                 }
+               }
+             }, recursive=True) }}
+
+    - name: Wait for ovn-controller DaemonSet rollout to complete
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: DaemonSet
+        namespace: "{{ ovn_helm_release_namespace }}"
+        name: ovn-controller
+        kubeconfig: "{{ ovn_helm_kubeconfig }}"
+      register: _ovn_controller_rollout
+      until:
+        - _ovn_controller_rollout.resources | default([]) | length > 0
+        - (_ovn_controller_rollout.resources[0].status.observedGeneration | default(0)) >= _ovn_controller_rollout.resources[0].metadata.generation
+        - (_ovn_controller_rollout.resources[0].status.updatedNumberScheduled | default(0)) == (_ovn_controller_rollout.resources[0].status.desiredNumberScheduled | default(0))
+        - (_ovn_controller_rollout.resources[0].status.numberAvailable | default(0)) == (_ovn_controller_rollout.resources[0].status.desiredNumberScheduled | default(0))
+      retries: "{{ ovn_controller_rollout_retries }}"
+      delay: "{{ ovn_controller_rollout_delay }}"
+
 - name: Deploy Helm chart
   run_once: true
   when: atmosphere_network_backend == 'ovn'
@@ -65,4 +274,4 @@
     release_namespace: "{{ ovn_helm_release_namespace }}"
     create_namespace: true
     kubeconfig: "{{ ovn_helm_kubeconfig }}"
-    values: "{{ _ovn_helm_values | combine(ovn_helm_values, recursive=True) }}"
+    values: "{{ _ovn_merged_helm_values }}"
