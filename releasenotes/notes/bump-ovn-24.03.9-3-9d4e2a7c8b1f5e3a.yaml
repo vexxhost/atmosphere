@@ -1,0 +1,21 @@
+---
+fixes:
+  - |
+    Updates OVN from ``v24.03.9-2`` to ``v24.03.9-3`` (``vexxhost/docker-ovn``
+    release ``v24.03.9-3``), with no OVN Northbound or Southbound database
+    schema changes. This release backports upstream OVN commits ``3215840483``
+    (``controller: Defer until sb data is available``) and ``358b1dd53d``
+    (``controller: Delay initial flow upload to OVS``) so ``ovn-controller``
+    retains existing ``br-int`` OpenFlow rules during startup until all
+    conditional Southbound monitor updates arrive and initial flow computation
+    completes, eliminating multi-second dataplane blackholes during
+    ``ovn-controller`` rollouts on gateway and compute nodes.
+upgrade:
+  - |
+    The automatic initial flow-upload delay in OVN ``v24.03.9-3`` only activates
+    when ``external-ids:ovn-ofctrl-wait-before-clear`` is unset (or ``0``) on
+    Open vSwitch. If you previously set ``ovn-ofctrl-wait-before-clear``
+    manually on any hosts as a workaround, remove it with
+    ``ovs-vsctl --if-exists remove Open_vSwitch . external-ids ovn-ofctrl-wait-before-clear``
+    so ``ovn-controller`` uses automatic Southbound sync detection instead of a
+    fixed timer.
