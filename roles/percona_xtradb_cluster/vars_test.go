@@ -73,7 +73,8 @@ func TestPerconaXtraDBClusterPXCSpec(t *testing.T) {
 
 func parsePXCConfiguration(t *testing.T, cfg string) *ini.File {
 	parsed, err := ini.LoadSources(ini.LoadOptions{
-		AllowBooleanKeys: true,
+		AllowBooleanKeys:    true,
+		IgnoreInlineComment: true,
 	}, []byte(cfg))
 	require.NoError(t, err)
 
@@ -85,8 +86,18 @@ func TestPerconaXtraDBClusterPXCConfiguration(t *testing.T) {
 
 	section := cfg.Section("mysqld")
 	assert.Equal(t, 8192, section.Key("max_connections").MustInt())
-	assert.Equal(t, "4096M", section.Key("innodb_buffer_pool_size").String())
 	assert.Equal(t, true, section.Key("skip-name-resolve").MustBool())
+	assert.Equal(t, "MASTER", section.Key("pxc_strict_mode").String())
+	assert.Equal(t, 2, section.Key("innodb_flush_log_at_trx_commit").MustInt())
+	assert.Equal(t, 0, section.Key("sync_binlog").MustInt())
+	assert.Equal(t, 259200, section.Key("binlog_expire_logs_seconds").MustInt())
+	assert.Equal(t, "20G", section.Key("binlog_space_limit").String())
+	assert.Equal(t, "8G", section.Key("innodb_buffer_pool_size").String())
+	assert.Equal(t, 8, section.Key("innodb_buffer_pool_instances").MustInt())
+	assert.Equal(t, "2G", section.Key("innodb_redo_log_capacity").String())
+	assert.Equal(t, "O_DIRECT_NO_FSYNC", section.Key("innodb_flush_method").String())
+	assert.Equal(t, 8, section.Key("wsrep_applier_threads").MustInt())
+	assert.Equal(t, "pc.weight=10; gcache.size=1G", section.Key("wsrep_provider_options").String())
 }
 
 func TestPerconaXtraDBClusterPXCSidecarSpec(t *testing.T) {

@@ -23,3 +23,15 @@
       vars:
         atmosphere_images:
           percona_xtradb_cluster: docker.io/percona/percona-xtradb-cluster:5.7.39-31.61
+        percona_xtradb_cluster_spec:
+          allowUnsafeConfigurations: true
+          pxc:
+            size: 1
+            configuration: |
+              [mysqld]
+              max_connections=8192
+              innodb_buffer_pool_size=4096M
+              skip-name-resolve
+              pxc_strict_mode=MASTER
+          haproxy:
+            size: 1

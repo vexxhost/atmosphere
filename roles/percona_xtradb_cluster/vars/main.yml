@@ -14,10 +14,19 @@ _percona_xtradb_cluster_spec:
     configuration: |
       [mysqld]
       max_connections=8192
-      innodb_buffer_pool_size=4096M
       # Skip reverse DNS lookup of clients
       skip-name-resolve
       pxc_strict_mode=MASTER
+      innodb_flush_log_at_trx_commit=2
+      sync_binlog=0
+      binlog_expire_logs_seconds=259200
+      binlog_space_limit=20G
+      innodb_buffer_pool_size=8G
+      innodb_buffer_pool_instances=8
+      innodb_redo_log_capacity=2G
+      innodb_flush_method=O_DIRECT_NO_FSYNC
+      wsrep_applier_threads=8
+      wsrep_provider_options="pc.weight=10; gcache.size=1G"
     sidecars:
       - name: exporter
         image: "{{ atmosphere_images['prometheus_mysqld_exporter'] | vexxhost.kubernetes.docker_image('ref') }}"
