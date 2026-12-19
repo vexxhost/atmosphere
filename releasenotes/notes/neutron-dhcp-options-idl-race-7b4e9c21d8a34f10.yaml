@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Updated the Neutron image to use ``db_find_rows()`` under
+    ``ovsdb_connection.lock`` in ``get_subnet_dhcp_options`` and
+    ``get_subnets_dhcp_options``, fixing intermittent HTTP 500
+    (``RuntimeError: dictionary changed size during iteration``) failures
+    during concurrent port and subnet operations on OVN deployments.
