@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    Updated the OpenStack uWSGI Helm charts to decouple API liveness
+    probes from request workers using the uWSGI master stats socket
+    (port 1717), enable ``need-app: true`` across Neutron, Nova and OVN
+    so failed WSGI app imports exit cleanly instead of serving HTTP 500,
+    and raise the default uWSGI socket ``listen`` backlog from ``100``
+    to ``1024``.
