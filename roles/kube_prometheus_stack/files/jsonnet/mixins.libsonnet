@@ -301,6 +301,7 @@ local mixins = {
   nginx: (import 'nginx.libsonnet'),
   network: (import 'network.libsonnet'),
   openstack: (import 'openstack.libsonnet'),
+  pxc: (import 'pxc.libsonnet'),
   smartctl: (import 'smartctl.libsonnet'),
 } + (import 'legacy.libsonnet');
 

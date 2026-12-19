@@ -1158,6 +1158,48 @@ the risk of a full outage if another node fails.
 
      kubectl -n openstack get pxc-backup
 
+``MySQLGaleraWriteStall``
+=========================
+
+This P3 warning identifies a PXC node with at least 50 concurrent InnoDB
+row-lock waits at peak and more than 20% of time paused by Galera flow
+control in the same 90-second window. A slow replica can delay commits on
+the writer and leave transactions holding locks. A large write burst or
+storage latency can have the same effect. The warning does not identify
+the original lock holder.
+
+1. Check ``mysql_global_status_wsrep_local_recv_queue`` and
+   ``increase(mysql_global_status_wsrep_flow_control_sent[5m])`` on each
+   replica. Compare queue depths with the cluster's flow-control limit.
+   The node sending pauses can differ from the node reporting waits.
+2. While the warning is active, capture the wait chain on the affected
+   database node. Match blocking IDs to waiting IDs to follow the chain:
+
+   .. code-block:: sql
+
+      SELECT w.REQUESTING_ENGINE_TRANSACTION_ID AS waiter,
+             w.BLOCKING_ENGINE_TRANSACTION_ID AS blocker,
+             l.OBJECT_SCHEMA, l.OBJECT_NAME, l.INDEX_NAME
+      FROM performance_schema.data_lock_waits w
+      JOIN performance_schema.data_locks l
+        ON l.ENGINE = w.ENGINE AND l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+      LIMIT 200;
+
+3. Map database volumes to devices with ``df /var/lib/mysql`` inside
+   each PXC container. For RBD, compare write latency across the mapped
+   devices, excluding idle devices with fewer than 30 writes per minute:
+
+   .. code-block:: text
+
+      (rate(node_disk_write_time_seconds_total{device=~"rbd.+"}[1m])
+       / rate(node_disk_writes_completed_total{device=~"rbd.+"}[1m]))
+      and increase(node_disk_writes_completed_total{device=~"rbd.+"}[1m]) >= 30
+
+4. If several volumes slow together, check storage recovery, slow operations
+   and competing workloads with the storage owner. Coordinate pausing any
+   confirmed source of excess writes. Verify the queue drains, lock waits
+   clear and affected services resume writing before closing the incident.
+
 ``NodeDiskHighLatency``
 =======================
 
@@ -1717,6 +1759,58 @@ hours to establish a baseline and determine whether capacity work is needed.
    EVPN ARP/ND suppression or routed host prefixes require complete,
    automatically maintained control-plane bindings.
 
+
+``OctaviaFailoverStopped``
+==========================
+
+Loki found a circuit breaker message in the last two minutes. Octavia
+suspended automatic failover because the number of stale amphorae reached
+``failover_threshold``. The P3 alert counts messages, not appliances.
+
+1. Run ``openstack loadbalancer amphora list`` and check which appliances
+   are in ``FAILOVER_STOPPED``. Check for a shared heartbeat network outage,
+   database stalls or a compute host failure.
+2. Restore the affected path and verify new heartbeats return healthy
+   amphorae to ``ALLOCATED``. A quiet log alone does not prove recovery.
+3. If failed appliances remain, follow the `Octavia circuit breaker recovery
+   procedure <https://docs.openstack.org/octavia/latest/admin/failover-circuit-breaker.html>`_
+   with the service owner. Avoid mass manual failovers.
+
+``OctaviaHeartbeatUpdatesSkipped``
+==================================
+
+This P3 alert counts at least three skipped health updates across health
+managers in one namespace in two minutes. Database locks, connection errors
+or other processing exceptions can prevent a received heartbeat from
+refreshing the stored timestamp.
+
+1. In Loki, select the affected namespace and inspect the exceptions:
+
+   .. code-block:: text
+
+      {pod_name=~"octavia-health-manager-.+"} |= "Skipping health update"
+
+2. For lock timeouts, follow ``MySQLGaleraWriteStall`` above. Otherwise
+   check health manager capacity, database connectivity and error details.
+3. Restore processing and verify ``amphora_health.last_update`` advances
+   within ``heartbeat_timeout`` for allocated appliances. Check for stale
+   selections and confirm traffic recovery with the service owner.
+
+``OctaviaStaleAmphoraSelected``
+===============================
+
+This P5 event means a health manager selected at least one stale amphora
+in the last two minutes. It does not confirm that replacement succeeded
+or that traffic stopped. Heartbeat loss, a failed appliance or delayed
+database updates can all cause selection.
+
+1. Find the original ID in Loki using the affected namespace and
+   ``{pod_name=~"octavia-health-manager-.+"} |= "Stale amphora's id is:"``.
+2. Correlate health manager and worker logs with the load balancer ID.
+   Check ``openstack loadbalancer show <lb-id>`` and backend health;
+   avoid starting another failover while recovery is running.
+3. If the load balancer stays in an error state, escalate to the Octavia
+   owner with the IDs, timestamps and any concurrent database alerts.
 
 ``SmartctlDiskAttributeFailing``
 =================================
