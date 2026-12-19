@@ -1,0 +1,25 @@
+---
+features:
+  - |
+    Tuned the default Percona XtraDB Cluster ``[mysqld]`` configuration for
+    3-node Galera clusters backed by Ceph RBD PVCs:
+
+    - Sets ``sync_binlog=0`` alongside explicit ``innodb_flush_log_at_trx_commit=2``
+      to avoid per-commit binary-log ``fsync()`` stalls while retaining binary
+      logging for PITR.
+    - Caps binary log retention with ``binlog_expire_logs_seconds=259200`` (3 days)
+      and ``binlog_space_limit=20G``.
+    - Increases ``innodb_buffer_pool_size`` to ``8G`` (with
+      ``innodb_buffer_pool_instances=8``) and ``innodb_redo_log_capacity`` to
+      ``2G``, and sets ``innodb_flush_method=O_DIRECT_NO_FSYNC``.
+    - Increases ``wsrep_applier_threads`` from ``2`` to ``8`` and sets
+      ``wsrep_provider_options="pc.weight=10; gcache.size=1G"`` to reduce
+      Galera flow-control pauses and keep routine pod restarts on IST.
+upgrade:
+  - |
+    Applying the updated Percona XtraDB Cluster defaults triggers a rolling
+    restart of the PXC StatefulSet and raises ``innodb_buffer_pool_size`` from
+    ``4096M`` to ``8G``. ``innodb_flush_method=O_DIRECT_NO_FSYNC`` assumes PXC
+    data and redo logs share a single block-backed ``ext4`` or ``xfs`` PVC
+    (such as Ceph RBD); override ``percona_xtradb_cluster_spec.pxc.configuration``
+    if deploying on smaller nodes or unsupported storage backends.
