@@ -39,8 +39,7 @@ LOKI_VARS = os.path.join(ROOT, "roles", "loki", "vars", "main.yml")
 
 
 def _load_default_alert_rules():
-    with open(LOKI_VARS) as f:
-        return yaml.safe_load(f)["_loki_default_alert_rules"]
+    return DataLoader().load_from_file(LOKI_VARS)["_loki_default_alert_rules"]
 
 
 def test_filter_module_registers_filter():
@@ -59,6 +58,9 @@ def test_default_alert_rules_render_valid_yaml():
     parsed = yaml.safe_load(data["loki-alerting-rules.yaml"])
     assert parsed["groups"][0]["name"] == "additional-loki-rules"
     assert parsed["groups"][0]["rules"][0]["alert"] == "NovaCellNotResponding"
+    octavia = next(g for g in parsed["groups"] if g["name"] == "octavia-health-manager")
+    for rule in octavia["rules"]:
+        assert "{{ `{{` }} $value }}" in rule["annotations"]["description"]
 
 
 def test_custom_rules_preserve_defaults():
@@ -86,7 +88,9 @@ def test_custom_rules_preserve_defaults():
         }
     }
 
-    data = loki_alert_rules_to_configmap_data(defaults, overrides=custom)
+    data = loki_alert_rules_to_configmap_data(
+        defaults, overrides=custom, escape_helm_tpl=False
+    )
 
     assert set(data.keys()) == {"loki-alerting-rules.yaml", "custom-rules.yaml"}
     assert (

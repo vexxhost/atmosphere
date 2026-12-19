@@ -2,6 +2,45 @@
 # SPDX-License-Identifier: Apache-2.0
 
 tests:
+  # High waits and flow control on different nodes must not trigger a warning.
+  - interval: 30s
+    input_series:
+      - series: 'mysql_global_status_innodb_row_lock_current_waits{job="pxc",instance="pxc-0"}'
+        values: '0 120 0'
+      - series: 'mysql_global_status_wsrep_flow_control_paused_ns{job="pxc",instance="pxc-0"}'
+        values: '0 6000000000 12000000000'
+      - series: 'mysql_global_status_innodb_row_lock_current_waits{job="pxc",instance="pxc-1"}'
+        values: '0 49 0'
+      - series: 'mysql_global_status_wsrep_flow_control_paused_ns{job="pxc",instance="pxc-1"}'
+        values: '0 15000000000 30000000000'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MySQLGaleraWriteStall
+        exp_alerts: []
+
+  # Keep a short burst visible between evaluations, then clear it.
+  - interval: 30s
+    input_series:
+      - series: 'mysql_global_status_innodb_row_lock_current_waits{job="pxc",instance="pxc-0"}'
+        values: '0 50 0 0 0 0 0'
+      - series: 'mysql_global_status_wsrep_flow_control_paused_ns{job="pxc",instance="pxc-0"}'
+        values: '0 20000000000 30000000000+0x4'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MySQLGaleraWriteStall
+        exp_alerts:
+          - exp_labels:
+              severity: P3
+              instance: pxc-0
+              job: pxc
+            exp_annotations:
+              summary: 'Galera: database writes may time out'
+              description: 'pxc-0 peaked at 50 concurrent row-lock waits (threshold 50) while flow control paused replication for over 20% of the last 90 seconds. Normally both are near zero.'
+              runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#mysqlgalerawritestall'
+      - eval_time: 3m
+        alertname: MySQLGaleraWriteStall
+        exp_alerts: []
+
   # NodeNetworkMulticast - should NOT fire for sustained traffic below the
   # capacity-planning threshold.
   - interval: 1m
