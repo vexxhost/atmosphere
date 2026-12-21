@@ -12,6 +12,11 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 
+- name: Resolve the service image disk format
+  run_once: true
+  ansible.builtin.set_fact:
+    _manila_service_image_disk_format: "{{ manila_image_disk_format }}"
+
 - name: Create flavor
   run_once: true
   openstack.cloud.compute_flavor:
@@ -31,7 +36,7 @@
     glance_image_name: "{{ manila_image_name }}"
     glance_image_url: "{{ manila_image_url }}"
     glance_image_container_format: "{{ manila_image_container_format }}"
-    glance_image_disk_format: "{{ manila_image_disk_format }}"
+    glance_image_disk_format: "{{ _manila_service_image_disk_format }}"
 
 - name: Create generic share driver security group
   openstack.cloud.security_group:
