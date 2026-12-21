@@ -91,8 +91,31 @@ _ironic_helm_values:
         type:
           conductor: requiredDuringSchedulingIgnoredDuringExecution
     replicas:
-      api: 3
-      conductor: 3
+      api: "{{ ironic_hpa_min_replicas | int }}"
+      conductor: "{{ atmosphere_openstack_min_replicas | int }}"
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      conductor:
+        requests:
+          cpu: 100m
+          memory: 384Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      novncproxy:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
   manifests:
     ingress_api: false
     service_ingress_api: false

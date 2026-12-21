@@ -37,3 +37,83 @@ nova_novnc_ingress_class_name: "{{ atmosphere_ingress_class_name }}"
 # List of annotations to apply to the Ingress
 nova_api_ingress_annotations: {}
 nova_novnc_ingress_annotations: {}
+
+# Enable HorizontalPodAutoscaler for Nova control-plane services.
+#
+# nova_hpa_enabled: false
+nova_hpa_enabled: "{{ atmosphere_hpa_enabled }}"
+
+# Minimum replicas for Nova API (osapi).
+#
+# nova_osapi_hpa_min_replicas: 2
+nova_osapi_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Nova API (osapi).
+#
+# nova_osapi_hpa_max_replicas: 10
+nova_osapi_hpa_max_replicas: "{{ atmosphere_hpa_max_replicas }}"
+
+# Target average CPU utilization percentage for Nova API (osapi) HPA.
+#
+# nova_osapi_hpa_cpu_utilization: 70
+nova_osapi_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"
+
+# Minimum replicas for Nova metadata API.
+#
+# nova_api_metadata_hpa_min_replicas: 2
+nova_api_metadata_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Nova metadata API.
+#
+# nova_api_metadata_hpa_max_replicas: 6
+nova_api_metadata_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Nova metadata API HPA.
+#
+# nova_api_metadata_hpa_cpu_utilization: 70
+nova_api_metadata_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"
+
+# Minimum replicas for Nova conductor.
+#
+# nova_conductor_hpa_min_replicas: 2
+nova_conductor_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Nova conductor.
+#
+# nova_conductor_hpa_max_replicas: 6
+nova_conductor_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Nova conductor HPA.
+#
+# nova_conductor_hpa_cpu_utilization: 70
+nova_conductor_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"
+
+# Minimum replicas for Nova scheduler.
+#
+# nova_scheduler_hpa_min_replicas: 2
+nova_scheduler_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Nova scheduler.
+#
+# nova_scheduler_hpa_max_replicas: 6
+nova_scheduler_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Nova scheduler HPA.
+#
+# nova_scheduler_hpa_cpu_utilization: 70
+nova_scheduler_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"
+
+# Minimum replicas for Nova noVNC proxy.
+#
+# nova_novncproxy_hpa_min_replicas: 2
+nova_novncproxy_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Nova noVNC proxy.
+#
+# nova_novncproxy_hpa_max_replicas: 6
+nova_novncproxy_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Nova noVNC proxy HPA.
+#
+# nova_novncproxy_hpa_cpu_utilization: 70
+nova_novncproxy_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"

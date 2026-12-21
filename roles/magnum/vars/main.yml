@@ -89,8 +89,24 @@ _magnum_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      api: 3
-      conductor: 3
+      api: "{{ magnum_api_hpa_min_replicas | int }}"
+      conductor: "{{ magnum_conductor_hpa_min_replicas | int }}"
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 384Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      conductor:
+        requests:
+          cpu: 100m
+          memory: 384Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
     mounts:
       magnum_conductor:
         magnum_conductor:

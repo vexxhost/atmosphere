@@ -22,7 +22,16 @@ _glance_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      api: 3
+      api: "{{ glance_hpa_min_replicas | int }}"
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: null
+          memory: 3Gi
   conf:
     glance:
       DEFAULT:
@@ -30,7 +39,7 @@ _glance_helm_values:
         show_image_direct_url: true
         show_multiple_locations: true
         enabled_import_methods: "[]"
-        workers: 8
+        workers: 4
       cors:
         allowed_origins: "*"
       database:

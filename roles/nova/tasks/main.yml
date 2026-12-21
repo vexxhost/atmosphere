@@ -51,6 +51,39 @@
     values: "{{ _nova_helm_values | combine(nova_helm_values, recursive=True) }}"
     timeout: "{{ nova_helm_timeout }}"
 
+- name: Configure HorizontalPodAutoscalers
+  ansible.builtin.include_role:
+    name: openstack_helm_hpa
+  loop:
+    - target_name: nova-api-osapi
+      min_replicas: "{{ nova_osapi_hpa_min_replicas }}"
+      max_replicas: "{{ nova_osapi_hpa_max_replicas }}"
+      cpu_utilization: "{{ nova_osapi_hpa_cpu_utilization }}"
+    - target_name: nova-api-metadata
+      min_replicas: "{{ nova_api_metadata_hpa_min_replicas }}"
+      max_replicas: "{{ nova_api_metadata_hpa_max_replicas }}"
+      cpu_utilization: "{{ nova_api_metadata_hpa_cpu_utilization }}"
+    - target_name: nova-conductor
+      min_replicas: "{{ nova_conductor_hpa_min_replicas }}"
+      max_replicas: "{{ nova_conductor_hpa_max_replicas }}"
+      cpu_utilization: "{{ nova_conductor_hpa_cpu_utilization }}"
+    - target_name: nova-scheduler
+      min_replicas: "{{ nova_scheduler_hpa_min_replicas }}"
+      max_replicas: "{{ nova_scheduler_hpa_max_replicas }}"
+      cpu_utilization: "{{ nova_scheduler_hpa_cpu_utilization }}"
+    - target_name: nova-novncproxy
+      min_replicas: "{{ nova_novncproxy_hpa_min_replicas }}"
+      max_replicas: "{{ nova_novncproxy_hpa_max_replicas }}"
+      cpu_utilization: "{{ nova_novncproxy_hpa_cpu_utilization }}"
+  vars:
+    openstack_helm_hpa_enabled: "{{ nova_hpa_enabled }}"
+    openstack_helm_hpa_namespace: "{{ nova_helm_release_namespace }}"
+    openstack_helm_hpa_kubeconfig: "{{ nova_helm_kubeconfig }}"
+    openstack_helm_hpa_target_name: "{{ item.target_name }}"
+    openstack_helm_hpa_min_replicas: "{{ item.min_replicas }}"
+    openstack_helm_hpa_max_replicas: "{{ item.max_replicas }}"
+    openstack_helm_hpa_cpu_utilization: "{{ item.cpu_utilization }}"
+
 - name: Create Ingress
   ansible.builtin.include_role:
     name: openstack_helm_ingress

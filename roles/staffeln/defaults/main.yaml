@@ -22,3 +22,38 @@ staffeln_helm_values: {}
 
 staffeln_backup_metadata_key: "__staffeln_backup"
 staffeln_retention_metadata_key: "__staffeln_retention"
+
+# Enable HorizontalPodAutoscaler for Staffeln services.
+#
+# staffeln_hpa_enabled: false
+staffeln_hpa_enabled: "{{ atmosphere_hpa_enabled }}"
+
+# Minimum replicas for Staffeln API.
+#
+# staffeln_api_hpa_min_replicas: 2
+staffeln_api_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Staffeln API.
+#
+# staffeln_api_hpa_max_replicas: 6
+staffeln_api_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Staffeln API HPA.
+#
+# staffeln_api_hpa_cpu_utilization: 70
+staffeln_api_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"
+
+# Minimum replicas for Staffeln conductor.
+#
+# staffeln_conductor_hpa_min_replicas: 2
+staffeln_conductor_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Staffeln conductor.
+#
+# staffeln_conductor_hpa_max_replicas: 6
+staffeln_conductor_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Staffeln conductor HPA.
+#
+# staffeln_conductor_hpa_cpu_utilization: 70
+staffeln_conductor_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"

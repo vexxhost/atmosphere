@@ -86,6 +86,18 @@
     kubeconfig: "{{ ironic_helm_kubeconfig }}"
     values: "{{ _ironic_helm_values | combine(ironic_helm_values, recursive=True) }}"
 
+- name: Configure HorizontalPodAutoscaler
+  ansible.builtin.include_role:
+    name: openstack_helm_hpa
+  vars:
+    openstack_helm_hpa_enabled: "{{ ironic_hpa_enabled }}"
+    openstack_helm_hpa_namespace: "{{ ironic_helm_release_namespace }}"
+    openstack_helm_hpa_kubeconfig: "{{ ironic_helm_kubeconfig }}"
+    openstack_helm_hpa_target_name: ironic-api
+    openstack_helm_hpa_min_replicas: "{{ ironic_hpa_min_replicas }}"
+    openstack_helm_hpa_max_replicas: "{{ ironic_hpa_max_replicas }}"
+    openstack_helm_hpa_cpu_utilization: "{{ ironic_hpa_cpu_utilization }}"
+
 - name: Create Ingress
   ansible.builtin.include_role:
     name: openstack_helm_ingress

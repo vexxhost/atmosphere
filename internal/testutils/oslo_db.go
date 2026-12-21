@@ -61,3 +61,60 @@ func TestAllPodsHaveAntiAffinityType(t *testing.T, vals *openstack_helm.HelmValu
 		assert.Contains(t, vals.Pod.AntiAffinityType, podName)
 	}
 }
+
+func asStringMap(v interface{}) (map[string]interface{}, bool) {
+	switch m := v.(type) {
+	case map[string]interface{}:
+		return m, true
+	case map[interface{}]interface{}:
+		out := make(map[string]interface{}, len(m))
+		for k, val := range m {
+			if ks, ok := k.(string); ok {
+				out[ks] = val
+			}
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
+func checkResourceTree(t *testing.T, prefix string, tree map[string]interface{}, checked *int) {
+	t.Helper()
+	for k, v := range tree {
+		if k == "enabled" || k == "jobs" {
+			continue
+		}
+		m, ok := asStringMap(v)
+		if !ok {
+			continue
+		}
+		path := prefix + "." + k
+		if reqRaw, hasReq := m["requests"]; hasReq {
+			*checked++
+			req, ok := asStringMap(reqRaw)
+			require.True(t, ok, "%s.requests must be a map", path)
+			assert.NotEmpty(t, req["cpu"], "%s.requests.cpu must be set", path)
+			assert.NotEmpty(t, req["memory"], "%s.requests.memory must be set", path)
+
+			limRaw, hasLim := m["limits"]
+			require.True(t, hasLim, "%s.limits must be set", path)
+			lim, ok := asStringMap(limRaw)
+			require.True(t, ok, "%s.limits must be a map", path)
+			assert.NotEmpty(t, lim["memory"], "%s.limits.memory must be set", path)
+			assert.Nil(t, lim["cpu"], "%s.limits.cpu should be omitted to avoid CFS throttling", path)
+		} else {
+			checkResourceTree(t, path, m, checked)
+		}
+	}
+}
+
+func TestAllPodsHaveResources(t *testing.T, vals *openstack_helm.HelmValues) {
+	require.NotNil(t, vals.Pod.Resources, "pod.resources must be configured")
+	enabled, ok := vals.Pod.Resources["enabled"].(bool)
+	require.True(t, ok && enabled, "pod.resources.enabled must be true")
+
+	checked := 0
+	checkResourceTree(t, "pod.resources", vals.Pod.Resources, &checked)
+	require.Greater(t, checked, 0, "expected at least one component under pod.resources")
+}

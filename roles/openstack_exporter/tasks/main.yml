@@ -77,6 +77,12 @@
                   env:
                     - name: OS_COMPUTE_API_VERSION
                       value: "2.87"
+                  resources:
+                    requests:
+                      cpu: 25m
+                      memory: 64Mi
+                    limits:
+                      memory: 512Mi
                   volumeMounts:
                     - name: openstack-config
                       mountPath: /etc/openstack
@@ -197,6 +203,12 @@
                   ports:
                     - name: metrics
                       containerPort: 9180
+                  resources:
+                    requests:
+                      cpu: 25m
+                      memory: 64Mi
+                    limits:
+                      memory: 256Mi
                   readinessProbe:
                     failureThreshold: 3
                     httpGet:

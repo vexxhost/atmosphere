@@ -51,6 +51,12 @@ _rook_ceph_cluster_radosgw_spec:
   gateway:
     port: 80
     instances: 3
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 2Gi
     placement:
       nodeAffinity:
         requiredDuringSchedulingIgnoredDuringExecution:

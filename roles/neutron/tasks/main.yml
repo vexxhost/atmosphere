@@ -95,6 +95,27 @@
     timeout: "{{ neutron_helm_timeout }}"
     values: "{{ _neutron_helm_values | combine(neutron_helm_values, recursive=True) }}"
 
+- name: Configure HorizontalPodAutoscalers
+  ansible.builtin.include_role:
+    name: openstack_helm_hpa
+  loop:
+    - target_name: neutron-server
+      min_replicas: "{{ neutron_server_hpa_min_replicas }}"
+      max_replicas: "{{ neutron_server_hpa_max_replicas }}"
+      cpu_utilization: "{{ neutron_server_hpa_cpu_utilization }}"
+    - target_name: neutron-rpc-server
+      min_replicas: "{{ neutron_rpc_server_hpa_min_replicas }}"
+      max_replicas: "{{ neutron_rpc_server_hpa_max_replicas }}"
+      cpu_utilization: "{{ neutron_rpc_server_hpa_cpu_utilization }}"
+  vars:
+    openstack_helm_hpa_enabled: "{{ neutron_hpa_enabled }}"
+    openstack_helm_hpa_namespace: "{{ neutron_helm_release_namespace }}"
+    openstack_helm_hpa_kubeconfig: "{{ neutron_helm_kubeconfig }}"
+    openstack_helm_hpa_target_name: "{{ item.target_name }}"
+    openstack_helm_hpa_min_replicas: "{{ item.min_replicas }}"
+    openstack_helm_hpa_max_replicas: "{{ item.max_replicas }}"
+    openstack_helm_hpa_cpu_utilization: "{{ item.cpu_utilization }}"
+
 - name: Create Ingress
   ansible.builtin.include_role:
     name: openstack_helm_ingress

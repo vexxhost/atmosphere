@@ -59,3 +59,33 @@ atmosphere_storage: {}
 
 defaults_ca_certificates_path: >-
   {{ '/etc/ssl/certs/ca-certificates.crt' if ansible_facts['os_family'] in ['Debian'] else '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem' }}
+
+# Enable HorizontalPodAutoscaler (HPA) for stateless OpenStack control-plane
+# services and deploy Kubernetes Metrics Server automatically.
+#
+# atmosphere_hpa_enabled: false
+atmosphere_hpa_enabled: true
+
+# Default minimum replica count for horizontally-scaled OpenStack control-plane
+# services. Evaluates to 1 on single-controller (all-in-one) deployments and 2
+# on multi-controller deployments so HA is preserved while HPA handles bursts.
+#
+# atmosphere_openstack_min_replicas: 2
+atmosphere_openstack_min_replicas: "{{ 1 if (groups['controllers'] | default(['localhost']) | length) <= 1 else 2 }}"
+
+# Default replica count for quorum-based OpenStack control-plane services
+# (such as OVN OVSDB RAFT clusters). Evaluates to 1 on single-controller
+# deployments and 3 on multi-controller deployments.
+#
+# atmosphere_openstack_quorum_replicas: 3
+atmosphere_openstack_quorum_replicas: "{{ 1 if (groups['controllers'] | default(['localhost']) | length) <= 1 else 3 }}"
+
+# Default maximum replica count for HPA-managed OpenStack services.
+#
+# atmosphere_hpa_max_replicas: 8
+atmosphere_hpa_max_replicas: 8
+
+# Default target average CPU utilization percentage for OpenStack HPAs.
+#
+# atmosphere_hpa_cpu_utilization: 70
+atmosphere_hpa_cpu_utilization: 70

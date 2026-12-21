@@ -127,9 +127,46 @@ _octavia_helm_values:
               secret:
                 secretName: "{{ octavia_jobboard_sentinel_secret_name }}"
     replicas:
-      api: 3
-      worker: 3
-      housekeeping: 3
+      api: "{{ octavia_api_hpa_min_replicas | int }}"
+      worker: "{{ octavia_worker_hpa_min_replicas | int }}"
+      housekeeping: "{{ atmosphere_openstack_min_replicas | int }}"
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      driver_agent:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      worker:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      housekeeping:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      health_manager:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1Gi
   conf:
     octavia:
       DEFAULT:

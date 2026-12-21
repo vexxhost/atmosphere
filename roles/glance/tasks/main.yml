@@ -26,6 +26,18 @@
     kubeconfig: "{{ glance_helm_kubeconfig }}"
     values: "{{ _glance_helm_values | combine(glance_helm_values, recursive=True) }}"
 
+- name: Configure HorizontalPodAutoscaler
+  ansible.builtin.include_role:
+    name: openstack_helm_hpa
+  vars:
+    openstack_helm_hpa_enabled: "{{ glance_hpa_enabled }}"
+    openstack_helm_hpa_namespace: "{{ glance_helm_release_namespace }}"
+    openstack_helm_hpa_kubeconfig: "{{ glance_helm_kubeconfig }}"
+    openstack_helm_hpa_target_name: glance-api
+    openstack_helm_hpa_min_replicas: "{{ glance_hpa_min_replicas }}"
+    openstack_helm_hpa_max_replicas: "{{ glance_hpa_max_replicas }}"
+    openstack_helm_hpa_cpu_utilization: "{{ glance_hpa_cpu_utilization }}"
+
 - name: Create Ingress
   ansible.builtin.include_role:
     name: openstack_helm_ingress

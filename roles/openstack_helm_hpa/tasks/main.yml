@@ -1,0 +1,33 @@
+# Copyright (c) 2026 VEXXHOST, Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+- name: Validate HorizontalPodAutoscaler replica bounds
+  run_once: true
+  when: openstack_helm_hpa_enabled | bool
+  ansible.builtin.assert:
+    that:
+      - (openstack_helm_hpa_min_replicas | int) >= 1
+      - (openstack_helm_hpa_max_replicas | int) >= (openstack_helm_hpa_min_replicas | int)
+    fail_msg: >-
+      Invalid HPA bounds for {{ openstack_helm_hpa_name }}:
+      minReplicas ({{ openstack_helm_hpa_min_replicas }}) must be >= 1 and
+      <= maxReplicas ({{ openstack_helm_hpa_max_replicas }}).
+
+- name: Configure HorizontalPodAutoscaler {{ openstack_helm_hpa_name }}
+  run_once: true
+  when: openstack_helm_hpa_enabled | bool
+  kubernetes.core.k8s:
+    kubeconfig: "{{ openstack_helm_hpa_kubeconfig }}"
+    state: present
+    template: hpa.yml.j2
+
+- name: Remove HorizontalPodAutoscaler {{ openstack_helm_hpa_name }}
+  run_once: true
+  when: not (openstack_helm_hpa_enabled | bool)
+  kubernetes.core.k8s:
+    kubeconfig: "{{ openstack_helm_hpa_kubeconfig }}"
+    state: absent
+    api_version: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    name: "{{ openstack_helm_hpa_name }}"
+    namespace: "{{ openstack_helm_hpa_namespace }}"

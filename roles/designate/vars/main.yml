@@ -41,13 +41,57 @@ _designate_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      api: 3
-      central: 3
-      mdns: 3
+      api: "{{ designate_hpa_min_replicas | int }}"
+      central: "{{ atmosphere_openstack_min_replicas | int }}"
+      mdns: "{{ atmosphere_openstack_min_replicas | int }}"
       # NOTE(mnaser): https://github.com/vexxhost/atmosphere/issues/2824
       producer: 1
-      sink: 3
-      worker: 3
+      sink: "{{ atmosphere_openstack_min_replicas | int }}"
+      worker: "{{ atmosphere_openstack_min_replicas | int }}"
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      central:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      mdns:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      producer:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      sink:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      worker:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
   manifests:
     ingress_api: false
     service_ingress_api: false

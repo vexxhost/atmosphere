@@ -22,6 +22,18 @@
     kubeconfig: "{{ placement_helm_kubeconfig }}"
     values: "{{ _placement_helm_values | combine(placement_helm_values, recursive=True) }}"
 
+- name: Configure HorizontalPodAutoscaler
+  ansible.builtin.include_role:
+    name: openstack_helm_hpa
+  vars:
+    openstack_helm_hpa_enabled: "{{ placement_hpa_enabled }}"
+    openstack_helm_hpa_namespace: "{{ placement_helm_release_namespace }}"
+    openstack_helm_hpa_kubeconfig: "{{ placement_helm_kubeconfig }}"
+    openstack_helm_hpa_target_name: placement-api
+    openstack_helm_hpa_min_replicas: "{{ placement_hpa_min_replicas }}"
+    openstack_helm_hpa_max_replicas: "{{ placement_hpa_max_replicas }}"
+    openstack_helm_hpa_cpu_utilization: "{{ placement_hpa_cpu_utilization }}"
+
 - name: Create Ingress
   ansible.builtin.include_role:
     name: openstack_helm_ingress

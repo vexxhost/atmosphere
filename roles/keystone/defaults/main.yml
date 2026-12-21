@@ -74,3 +74,23 @@ keystone_oidc_redirect_uri: "https://{{ openstack_helm_endpoints_keystone_api_ho
 keystone_oidc_redirect_urls_allowed:
   - "^https://{{ openstack_helm_endpoints_keystone_api_host }}/v3/auth/OS-FEDERATION/identity_providers/({{ keystone_domains | map(attribute='name') | join('|') }})/protocols/openid/websso" # noqa: yaml[line-length]
   - "^https://{{ openstack_helm_endpoints_horizon_api_host }}/auth/logout/$"
+
+# Enable HorizontalPodAutoscaler for Keystone API.
+#
+# keystone_hpa_enabled: false
+keystone_hpa_enabled: "{{ atmosphere_hpa_enabled }}"
+
+# Minimum replicas for Keystone API.
+#
+# keystone_hpa_min_replicas: 2
+keystone_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Keystone API.
+#
+# keystone_hpa_max_replicas: 10
+keystone_hpa_max_replicas: "{{ atmosphere_hpa_max_replicas }}"
+
+# Target average CPU utilization percentage for Keystone API HPA.
+#
+# keystone_hpa_cpu_utilization: 70
+keystone_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"

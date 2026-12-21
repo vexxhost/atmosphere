@@ -100,3 +100,38 @@ magnum_cluster_api_proxy_ovn_node_selector:
 #
 # magnum_cluster_api_proxy_priority_class_name: platform
 magnum_cluster_api_proxy_priority_class_name: ""
+
+# Enable HorizontalPodAutoscaler for Magnum services.
+#
+# magnum_hpa_enabled: false
+magnum_hpa_enabled: "{{ atmosphere_hpa_enabled }}"
+
+# Minimum replicas for Magnum API.
+#
+# magnum_api_hpa_min_replicas: 2
+magnum_api_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Magnum API.
+#
+# magnum_api_hpa_max_replicas: 6
+magnum_api_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Magnum API HPA.
+#
+# magnum_api_hpa_cpu_utilization: 70
+magnum_api_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"
+
+# Minimum replicas for Magnum conductor.
+#
+# magnum_conductor_hpa_min_replicas: 2
+magnum_conductor_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Magnum conductor.
+#
+# magnum_conductor_hpa_max_replicas: 6
+magnum_conductor_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Magnum conductor HPA.
+#
+# magnum_conductor_hpa_cpu_utilization: 70
+magnum_conductor_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"

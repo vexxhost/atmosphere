@@ -46,6 +46,30 @@
     kubeconfig: "{{ magnum_helm_kubeconfig }}"
     values: "{{ _magnum_helm_values | combine(magnum_helm_values, recursive=True) }}"
 
+- name: Configure HorizontalPodAutoscalers
+  ansible.builtin.include_role:
+    name: openstack_helm_hpa
+  loop:
+    - target_kind: Deployment
+      target_name: magnum-api
+      min_replicas: "{{ magnum_api_hpa_min_replicas }}"
+      max_replicas: "{{ magnum_api_hpa_max_replicas }}"
+      cpu_utilization: "{{ magnum_api_hpa_cpu_utilization }}"
+    - target_kind: StatefulSet
+      target_name: magnum-conductor
+      min_replicas: "{{ magnum_conductor_hpa_min_replicas }}"
+      max_replicas: "{{ magnum_conductor_hpa_max_replicas }}"
+      cpu_utilization: "{{ magnum_conductor_hpa_cpu_utilization }}"
+  vars:
+    openstack_helm_hpa_enabled: "{{ magnum_hpa_enabled }}"
+    openstack_helm_hpa_namespace: "{{ magnum_helm_release_namespace }}"
+    openstack_helm_hpa_kubeconfig: "{{ magnum_helm_kubeconfig }}"
+    openstack_helm_hpa_target_kind: "{{ item.target_kind }}"
+    openstack_helm_hpa_target_name: "{{ item.target_name }}"
+    openstack_helm_hpa_min_replicas: "{{ item.min_replicas }}"
+    openstack_helm_hpa_max_replicas: "{{ item.max_replicas }}"
+    openstack_helm_hpa_cpu_utilization: "{{ item.cpu_utilization }}"
+
 - name: Deploy "magnum-cluster-api-proxy"
   run_once: true
   vars:
@@ -54,6 +78,12 @@
         - name: magnum-cluster-api-proxy
           command: ["magnum-cluster-api-proxy"]
           image: "{{ atmosphere_images['magnum_cluster_api_proxy'] | vexxhost.kubernetes.docker_image('ref') }}"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
           securityContext:
             privileged: true
             readOnlyRootFilesystem: true

@@ -20,7 +20,16 @@ _placement_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      api: 3
+      api: "{{ placement_hpa_min_replicas | int }}"
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 384Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
   conf:
     placement:
       DEFAULT:

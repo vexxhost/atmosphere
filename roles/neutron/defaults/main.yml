@@ -57,3 +57,38 @@ neutron_policy_server_quarantine_enabled: false
 #   - name: switch1_key_file_name
 #     key: <private ssh key content>
 neutron_genericswitch_keys: []
+
+# Enable HorizontalPodAutoscaler for Neutron control-plane services.
+#
+# neutron_hpa_enabled: false
+neutron_hpa_enabled: "{{ atmosphere_hpa_enabled }}"
+
+# Minimum replicas for Neutron API server.
+#
+# neutron_server_hpa_min_replicas: 2
+neutron_server_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Neutron API server.
+#
+# neutron_server_hpa_max_replicas: 10
+neutron_server_hpa_max_replicas: "{{ atmosphere_hpa_max_replicas }}"
+
+# Target average CPU utilization percentage for Neutron API server HPA.
+#
+# neutron_server_hpa_cpu_utilization: 70
+neutron_server_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"
+
+# Minimum replicas for Neutron RPC server.
+#
+# neutron_rpc_server_hpa_min_replicas: 2
+neutron_rpc_server_hpa_min_replicas: "{{ atmosphere_openstack_min_replicas }}"
+
+# Maximum replicas for Neutron RPC server.
+#
+# neutron_rpc_server_hpa_max_replicas: 6
+neutron_rpc_server_hpa_max_replicas: 6
+
+# Target average CPU utilization percentage for Neutron RPC server HPA.
+#
+# neutron_rpc_server_hpa_cpu_utilization: 70
+neutron_rpc_server_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"
