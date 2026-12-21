@@ -102,7 +102,8 @@ func checkResourceTree(t *testing.T, prefix string, tree map[string]interface{},
 			lim, ok := asStringMap(limRaw)
 			require.True(t, ok, "%s.limits must be a map", path)
 			assert.NotEmpty(t, lim["memory"], "%s.limits.memory must be set", path)
-			assert.Nil(t, lim["cpu"], "%s.limits.cpu should be omitted to avoid CFS throttling", path)
+			_, hasCPU := lim["cpu"]
+			assert.False(t, hasCPU, "%s.limits must not contain a cpu key (neither value nor null)", path)
 		} else {
 			checkResourceTree(t, path, m, checked)
 		}
