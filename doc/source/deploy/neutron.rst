@@ -7,6 +7,36 @@ configurations to optimize and tailor network performance. This includes
 integrating hardware acceleration technologies to enhance networking
 capabilities within your OpenStack environment.
 
+*********************
+Firewall as a Service
+*********************
+
+ML2/OVN deployments enable Firewall as a Service (FWaaS) by default.
+The ``firewall_v2`` service plugin uses the OVN firewall driver to apply
+firewall policies to router interface ports. The driver rejects instance
+ports.
+
+The Neutron API and RPC servers load ``/etc/neutron/neutron_fwaas.conf``.
+The ``[service_providers]`` section selects the OVN firewall driver in both
+processes. OVN ignores ``[fwaas] driver`` and ``[fwaas] enabled``.
+
+Horizon includes the firewall dashboard by default. It displays the Firewall
+Groups panel when Neutron advertises the ``fwaas_v2`` extension.
+
+After deployment, verify that the extension is available and the firewall
+group API responds:
+
+.. code-block:: console
+
+    openstack extension list --network
+    openstack firewall group list
+
+ML2/OVS deployments don't enable FWaaS by default.
+
+If you override ``conf.neutron.DEFAULT.service_plugins`` in
+``neutron_helm_values``, add ``firewall_v2`` to your plugin list to enable
+FWaaS.
+
 **********************
 Helm Operation Timeout
 **********************
@@ -18,6 +48,34 @@ operations. It accepts a Go duration string such as ``10m0s`` and defaults to
 .. code-block:: yaml
 
     neutron_helm_timeout: 10m0s
+
+*******************
+OVN database timers
+*******************
+
+Use these settings to adjust how long OVN tolerates a busy database before
+starting an election or probing an idle connection. The defaults below are
+in milliseconds. Longer intervals reduce unnecessary elections and reconnects
+but delay detection of a failed leader or an unresponsive connection.
+
+.. code-block:: yaml
+
+    ovn_helm_values:
+      conf:
+        ovn_nb_raft_election_timer: 10000
+        ovn_sb_raft_election_timer: 16000
+        ovn_northd_probe_interval: 10000
+        ovn_remote_probe_interval: 60000
+
+Set any site-specific overrides before upgrading. For each clustered database,
+the upgrade waits for the rollout, finds the leader and raises the stored timer
+by at most a factor of two per step. It checks all members before continuing.
+If the upgrade times out, restore cluster health and retry the upgrade. The
+next run starts from the stored value. A standalone database skips Raft tuning.
+
+The northbound database stores the probe interval for both connections from
+``ovn-northd``. Each controller sets its southbound probe interval in the
+local Open vSwitch database during initialization.
 
 *********************
 Hardware Acceleration

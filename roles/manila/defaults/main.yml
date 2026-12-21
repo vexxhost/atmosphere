@@ -13,8 +13,7 @@
 # under the License.
 
 manila_helm_release_name: manila
-manila_helm_chart_path: "../../charts/manila/"
-manila_helm_chart_ref: /usr/local/src/manila
+manila_helm_chart_ref: "oci://{{ atmosphere_images['manila_helm_chart'] }}"
 
 manila_helm_release_namespace: openstack
 manila_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
@@ -40,7 +39,7 @@ manila_flavor_extra_specs: {}
 
 # Service instance image
 manila_image_name: manila-service-image
-manila_image_url: https://github.com/vexxhost/manila-service-images/releases/download/2026.05-3/manila-service-image.qcow2
+manila_image_url: https://github.com/vexxhost/manila-service-images/releases/download/2026.12-0/manila-service-image.qcow2
 manila_image_container_format: bare
 
 # Select the target service-image format from the Glance backend and allowlist.

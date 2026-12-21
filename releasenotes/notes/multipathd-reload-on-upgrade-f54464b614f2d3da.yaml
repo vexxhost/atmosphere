@@ -1,0 +1,14 @@
+---
+upgrade:
+  - |
+    ``/etc/multipath.conf`` now sets ``find_multipaths no`` and limits
+    multipath discovery to ``scsi:fcp`` and ``scsi:iscsi`` transports,
+    protecting local disks without per-host array lists. Hosts that boot from
+    a single-path iSCSI or Fibre Channel LUN should exclude that root LUN with
+    ``multipathd_blacklist_wwids``, and hosts using device-mapper multipath
+    over other transports should add them to ``multipathd_allowed_protocols``.
+    SAN block backends configured through ``atmosphere_storage`` now enable
+    ``volume_use_multipath`` in Nova and ``use_multipath_for_image_xfer`` for
+    PowerStore automatically. Configuration changes now reload the multipath
+    service instead of restarting it, and the service is enabled and started
+    if it was not running.

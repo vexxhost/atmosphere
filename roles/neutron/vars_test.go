@@ -50,6 +50,8 @@ func TestHelmValues(t *testing.T) {
 		"neutron_netns_cleanup_cron": "high-priority",
 		"ovn_vpn_agent": "high-priority",
 		"neutron_ovn_metadata_agent": "high-priority",
+		"neutron_ovn_maintenance_worker": "high-priority",
+		"neutron_periodic_worker": "high-priority",
 		"neutron_ovs_agent": "high-priority",
 		"neutron_sriov_agent": "high-priority",
 		"neutron_ironic_agent": "high-priority",
@@ -75,6 +77,8 @@ func TestHelmValues(t *testing.T) {
 		"neutron_netns_cleanup_cron": "kata-clh",
 		"ovn_vpn_agent": "kata-clh",
 		"neutron_ovn_metadata_agent": "kata-clh",
+		"neutron_ovn_maintenance_worker": "kata-clh",
+		"neutron_periodic_worker": "kata-clh",
 		"neutron_ovs_agent": "kata-clh",
 		"neutron_sriov_agent": "kata-clh",
 		"neutron_ironic_agent": "kata-clh",
@@ -82,7 +86,7 @@ func TestHelmValues(t *testing.T) {
 		"neutron_server": "kata-clh",
 		"neutron_tests": "kata-clh",
 	}
-	vals, err := openstack_helm.CoalescedHelmValues("../../charts/neutron", &vars.HelmValues)
+	vals, err := openstack_helm.CoalescedHelmValuesFromImage("neutron_helm_chart", &vars.HelmValues)
 	require.NoError(t, err)
 
 	testutils.TestDatabaseConf(t, vals.Conf.Neutron.Database)

@@ -94,6 +94,9 @@ the inherited ``rbd1`` entries to ``null``. This keeps the storage
 configuration on the non-Ceph path instead of running with both the default
 Ceph backend and the new backend.
 
+The Cinder Helm values preserve ``rbd1: null`` so the chart also removes its
+default backend, Ceph keyring setup, and volume type creation.
+
 For a fully non-Ceph deployment:
 
 1. Set ``images.default`` and ``volumes.default`` to your non-Ceph backends.
@@ -147,6 +150,10 @@ the ``ephemeral`` section in your ``atmosphere_storage`` override:
 ***********************
 Supported backend types
 ***********************
+
+Atmosphere automatically enables ``use_multipath_for_image_xfer`` in Cinder
+and ``volume_use_multipath`` in Nova for SAN block backends (``powerstore``,
+``pure``, ``nimble``, and ``netapp`` over iSCSI or Fibre Channel).
 
 Ceph RBD (``rbd``)
 ========================
@@ -230,6 +237,55 @@ Dell PowerStore (``powerstore``)
     password: <password>
     protocol: iscsi    # or fc
 
+NetApp ONTAP (``netapp``)
+=========================
+
+The NetApp ONTAP backend uses the Cinder NetApp unified driver and supports
+iSCSI (``iscsi``), Fibre Channel (``fc``), and NFS (``nfs``).
+
+.. note::
+
+   The NetApp backend does not support NVMe over TCP. The ``cinder-volume``
+   and ``nova-compute`` pods do not mount the host's ``/etc/nvme`` directory,
+   so they cannot use its persistent NVMe Qualified Name (NQN) to identify
+   the host to ONTAP.
+
+For additional options, see the `Cinder NetApp volume driver documentation
+<https://docs.openstack.org/cinder/latest/configuration/block-storage/drivers/netapp-volume-driver.html>`_.
+
+.. code-block:: yaml
+
+    type: netapp
+    protocol: iscsi    # or fc, nfs
+    address: <management_ip_or_hostname>
+    username: <username>
+    password: <password>
+    vserver: <svm_name>
+    transport_type: https  # optional, defaults to https
+    # server_port: 8443    # set only for a custom management port
+    # nfs_shares_config:   # required for nfs backends (export entries, not a file path)
+    #   - 10.0.0.20:/cinder
+    use_multipath_for_image_xfer: true  # optional, defaults to true
+    netapp_options: {}     # optional additional Cinder NetApp options
+
+Cinder uses port 443 for HTTPS and port 80 for HTTP when you omit
+``server_port``. For ``nfs`` backends, ``nfs_shares_config`` accepts NFS export
+entries (as a list or newline-separated string) rather than a file path;
+Atmosphere writes those entries into a Secret mounted at
+``/etc/cinder/nfs/<backend>``. Use ``netapp_options`` for additional driver
+settings. The filter rejects keys (case-insensitively) that override managed
+settings such as credentials, protocol, driver, backend name,
+``use_multipath_for_image_xfer``, or ``nfs_shares_config``.
+
+Prepare the Cinder volume hosts and every compute host for the chosen
+protocol before provisioning volumes. Configure iSCSI initiators and
+multipathing for iSCSI, or HBA presentation, switch zoning, and multipathing
+for Fibre Channel. For NFS, the ``cinder-volume`` and ``nova-compute``
+containers need the ``mount.nfs`` helper and access to the configured exports.
+The Cinder backend configuration does not run Trident's Kubernetes host
+preparation. Validate volume creation, attachment, and I/O against your ONTAP
+SVM before production use.
+
 Pure storage (``pure``)
 =======================
 
@@ -299,9 +355,9 @@ these values:
 ``type: none``
   Disable the Cinder backup service and its storage-init job.
 
-For non-Ceph volume backends such as PowerStore, Pure Storage, StorPool, or
-Nimble, set ``backup.type: none`` unless you still plan to use Ceph for
-backups.
+For non-Ceph volume backends such as PowerStore, NetApp, Pure Storage,
+StorPool, or Nimble, set ``backup.type: none`` unless you still plan to use
+Ceph for backups.
 
 If you keep Ceph backups while using a non-Ceph volume backend, define the
 backup block explicitly:
@@ -368,6 +424,34 @@ Using Dell PowerStore
             username: admin
             password: secret
             protocol: iscsi
+      backup:
+        type: none
+      ephemeral:
+        type: local
+
+Using NetApp ONTAP storage
+==========================
+
+.. code-block:: yaml
+
+    atmosphere_storage:
+      images:
+        default: cinder_store
+        backends:
+          rbd1: null
+          cinder_store:
+            type: cinder
+      volumes:
+        default: netapp1
+        backends:
+          rbd1: null
+          netapp1:
+            type: netapp
+            protocol: iscsi
+            address: 10.0.0.10
+            username: admin
+            password: secret
+            vserver: svm_cinder
       backup:
         type: none
       ephemeral:

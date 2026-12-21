@@ -1,0 +1,9 @@
+---
+fixes:
+  - The Octavia ``2026.1`` image has been updated to include the upstream
+    VRRP split-brain failover fix for ACTIVE_STANDBY load balancers (Gerrit
+    change 1016004, Launchpad bug 2121370), which detects amphorae in ERROR
+    state during ``AmphoraIndexVRRPUpdate`` and actively stops their VRRP
+    service via ``stop_vrrp_service_on_amphora()`` so the old ERROR amphora
+    cannot remain VRRP MASTER alongside its replacement and trigger OVN
+    virtual-port flapping.

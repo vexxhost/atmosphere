@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    The Magnum container image now includes the Cluster API driver for Magnum
+    version 0.40.0 alongside API-level driver validation hooks, rejecting
+    cluster creation or upgrade requests with a missing or invalid
+    ``kube_tag`` label synchronously at the API, keeping legacy clusters
+    without ``kube_tag`` deletable, and exposing Cinder CSI topology and
+    ``volumeBindingMode`` cluster labels.

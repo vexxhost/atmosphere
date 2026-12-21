@@ -1,0 +1,11 @@
+---
+other:
+  - |
+    Updated ``manila_image_url`` to ``2026.12-0`` and cleared the legacy
+    ``service_instance_password`` setting in the ``manila`` role so the
+    generic share driver relies exclusively on the configured SSH keypair.
+fixes:
+  - |
+    Removed the duplicate ingress TCP port 22 rule from
+    ``manila-service-security-group`` in the ``manila`` role, as
+    ``limit_ssh_access`` already manages SSH access per service subnet.

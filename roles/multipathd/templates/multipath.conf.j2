@@ -1,11 +1,14 @@
 # {{ ansible_managed }}
+{% set _find_multipaths = 'yes' if multipathd_find_multipaths is sameas true else ('no' if multipathd_find_multipaths is sameas false else multipathd_find_multipaths | string) %}
 
 defaults {
     user_friendly_names {{ multipathd_user_friendly_names | bool | ternary('yes', 'no') }}
-    find_multipaths yes
+    find_multipaths {{ _find_multipaths }}
 }
 
 devices {
+    # NVMe-oF uses kernel native multipathing by default; this stanza applies
+    # only if an NVMe transport is added to multipathd_allowed_protocols.
     device {
         vendor                      "NVME"
         product                     "Pure Storage FlashArray"
@@ -26,6 +29,7 @@ devices {
         hardware_handler         "1 alua"
         path_grouping_policy     group_by_prio
         prio                     alua
+        detect_prio              no
         failback                 immediate
         path_checker             tur
         fast_io_fail_tmo         10
@@ -52,6 +56,10 @@ devices {
 }
 
 blacklist {
+      protocol ".*"
+{% for wwid in multipathd_blacklist_wwids %}
+      wwid {{ wwid | to_json }}
+{% endfor %}
       devnode "^pxd[0-9]*"
       devnode "^pxd*"
       device {
@@ -59,3 +67,11 @@ blacklist {
         product "Virtual disk"
       }
 }
+{% if multipathd_allowed_protocols | length > 0 %}
+
+blacklist_exceptions {
+{% for protocol in multipathd_allowed_protocols %}
+      protocol {{ protocol | to_json }}
+{% endfor %}
+}
+{% endif %}

@@ -1,0 +1,7 @@
+---
+security:
+  - |
+    Disabled server-side Heat template and ``get_file`` URL fetching by
+    default in both Heat (``[DEFAULT] allowed_template_url_schemes = ``)
+    and Horizon (``OPENSTACK_HEAT_STACK['allowed_template_url_schemes'] = []``)
+    to prevent server-side request forgery (SSRF) against internal services.
