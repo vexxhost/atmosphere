@@ -21,24 +21,3 @@
     create_namespace: true
     kubeconfig: "{{ staffeln_helm_kubeconfig }}"
     values: "{{ _staffeln_helm_values | combine(staffeln_helm_values, recursive=True) }}"
-
-- name: Configure HorizontalPodAutoscalers
-  ansible.builtin.include_role:
-    name: openstack_helm_hpa
-  loop:
-    - target_name: staffeln-api
-      min_replicas: "{{ staffeln_api_hpa_min_replicas }}"
-      max_replicas: "{{ staffeln_api_hpa_max_replicas }}"
-      cpu_utilization: "{{ staffeln_api_hpa_cpu_utilization }}"
-    - target_name: staffeln-conductor
-      min_replicas: "{{ staffeln_conductor_hpa_min_replicas }}"
-      max_replicas: "{{ staffeln_conductor_hpa_max_replicas }}"
-      cpu_utilization: "{{ staffeln_conductor_hpa_cpu_utilization }}"
-  vars:
-    openstack_helm_hpa_enabled: "{{ staffeln_hpa_enabled }}"
-    openstack_helm_hpa_namespace: "{{ staffeln_helm_release_namespace }}"
-    openstack_helm_hpa_kubeconfig: "{{ staffeln_helm_kubeconfig }}"
-    openstack_helm_hpa_target_name: "{{ item.target_name }}"
-    openstack_helm_hpa_min_replicas: "{{ item.min_replicas }}"
-    openstack_helm_hpa_max_replicas: "{{ item.max_replicas }}"
-    openstack_helm_hpa_cpu_utilization: "{{ item.cpu_utilization }}"

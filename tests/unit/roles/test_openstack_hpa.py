@@ -62,129 +62,85 @@ def test_dynamic_replica_defaults(controllers, expected_min, expected_quorum):
     assert quorum_rep == expected_quorum
 
 
-@pytest.mark.parametrize(
-    "target_kind, target_name, min_rep, max_rep, cpu_util",
-    [
-        ("Deployment", "keystone-api", 1, 10, 70),
-        ("Deployment", "nova-api-osapi", 2, 10, 70),
-        ("StatefulSet", "magnum-conductor", 2, 6, 75),
-    ],
-)
-def test_hpa_template_renders_valid_v2_manifest(
-    target_kind, target_name, min_rep, max_rep, cpu_util
-):
+def test_all_openstack_roles_enable_resources_and_native_helm_hpa():
+    osh_hpa_roles = {
+        "barbican": ["api"],
+        "cinder": ["api", "scheduler"],
+        "designate": ["api"],
+        "glance": ["api"],
+        "heat": ["api", "cfn", "engine"],
+        "horizon": ["server"],
+        "ironic": ["api"],
+        "keystone": ["api"],
+        "magnum": ["api", "conductor"],
+        "manila": ["api", "scheduler"],
+        "neutron": ["server", "rpc_server"],
+        "nova": ["osapi", "api_metadata", "conductor", "scheduler", "novncproxy"],
+        "octavia": ["api"],
+        "placement": ["api"],
+        "staffeln": ["api", "conductor"],
+    }
+    resource_only_roles = ["memcached", "ovn", "openvswitch", "libvirt"]
+
+    # Standalone Ansible HPA role must not exist; HPAs are rendered natively by Helm.
+    assert not (ROOT / "roles/openstack_helm_hpa").exists()
+
     loader = DataLoader()
     global_defaults = load_vars(loader, ROOT / "roles/defaults/defaults/main.yml")
-    hpa_defaults = load_vars(
-        loader, ROOT / "roles/openstack_helm_hpa/defaults/main.yml"
-    )
-    variables = {
-        **global_defaults,
-        **hpa_defaults,
-        "groups": {"controllers": ["ctl1", "ctl2", "ctl3"]},
-        "openstack_helm_hpa_target_kind": target_kind,
-        "openstack_helm_hpa_target_name": target_name,
-        "openstack_helm_hpa_min_replicas": min_rep,
-        "openstack_helm_hpa_max_replicas": max_rep,
-        "openstack_helm_hpa_cpu_utilization": cpu_util,
-    }
-    templar = Templar(loader=loader, variables=variables)
-    rendered = templar.template(
-        trust_as_template(
-            (ROOT / "roles/openstack_helm_hpa/templates/hpa.yml.j2").read_text()
+
+    for role, keys in osh_hpa_roles.items():
+        tasks_path = ROOT / "roles" / role / "tasks/main.yml"
+        if not tasks_path.exists():
+            tasks_path = ROOT / "roles" / role / "tasks/main.yaml"
+        assert "openstack_helm_hpa" not in tasks_path.read_text()
+
+        dpath = ROOT / "roles" / role / "defaults/main.yml"
+        if not dpath.exists():
+            dpath = ROOT / "roles" / role / "defaults/main.yaml"
+        role_defaults = load_vars(loader, dpath)
+
+        vars_data = yaml.safe_load(
+            (ROOT / "roles" / role / "vars/main.yml").read_text()
         )
-    )
-    manifest = yaml.safe_load(rendered)
+        helm_values = next(
+            v for k, v in vars_data.items() if k.endswith("_helm_values")
+        )
+        assert (
+            helm_values["pod"]["resources"]["enabled"] is True
+        ), f"Role {role} must set pod.resources.enabled: true"
 
-    assert manifest["apiVersion"] == "autoscaling/v2"
-    assert manifest["kind"] == "HorizontalPodAutoscaler"
-    assert manifest["metadata"]["name"] == target_name
-    assert manifest["metadata"]["namespace"] == "openstack"
-    assert manifest["spec"]["scaleTargetRef"] == {
-        "apiVersion": "apps/v1",
-        "kind": target_kind,
-        "name": target_name,
-    }
-    assert isinstance(manifest["spec"]["minReplicas"], int)
-    assert isinstance(manifest["spec"]["maxReplicas"], int)
-    assert manifest["spec"]["minReplicas"] == min_rep
-    assert manifest["spec"]["maxReplicas"] == max_rep
-    assert manifest["spec"]["metrics"][0]["resource"]["name"] == "cpu"
-    assert isinstance(
-        manifest["spec"]["metrics"][0]["resource"]["target"]["averageUtilization"], int
-    )
-    assert (
-        manifest["spec"]["metrics"][0]["resource"]["target"]["averageUtilization"]
-        == cpu_util
-    )
-    assert manifest["spec"]["behavior"]["scaleUp"]["stabilizationWindowSeconds"] == 60
-    assert (
-        manifest["spec"]["behavior"]["scaleDown"]["stabilizationWindowSeconds"] == 300
-    )
-
-
-def test_hpa_replica_bounds_assertion():
-    loader = DataLoader()
-    global_defaults = load_vars(loader, ROOT / "roles/defaults/defaults/main.yml")
-    hpa_defaults = load_vars(
-        loader, ROOT / "roles/openstack_helm_hpa/defaults/main.yml"
-    )
-    tasks = load_vars(loader, ROOT / "roles/openstack_helm_hpa/tasks/main.yml")
-    assertion = tasks[0]["ansible.builtin.assert"]["that"]
-
-    for min_r, max_r, expected in [
-        (1, 10, True),
-        (2, 2, True),
-        (0, 5, False),
-        (5, 2, False),
-    ]:
+        autoscaling = helm_values["pod"]["autoscaling"]
         templar = Templar(
             loader=loader,
             variables={
                 **global_defaults,
-                **hpa_defaults,
-                "openstack_helm_hpa_target_name": "test-api",
-                "openstack_helm_hpa_min_replicas": min_r,
-                "openstack_helm_hpa_max_replicas": max_r,
+                **role_defaults,
+                "groups": {"controllers": ["ctl1", "ctl2", "ctl3"]},
             },
         )
-        ok = all(
-            templar.template(trust_as_template("{{ " + cond + " }}"))
-            for cond in assertion
-        )
-        assert ok is expected
+        for key in keys:
+            cfg = autoscaling[key]
+            assert templar.template(trust_as_template(cfg["enabled"])) is True
+            min_r = int(templar.template(trust_as_template(cfg["minReplicas"])))
+            max_r = int(templar.template(trust_as_template(cfg["maxReplicas"])))
+            cpu_u = int(
+                templar.template(
+                    trust_as_template(
+                        cfg["metrics"][0]["resource"]["target"]["averageUtilization"]
+                    )
+                )
+            )
+            assert 1 <= min_r <= max_r
+            assert 1 <= cpu_u <= 100
 
+    # CoreDNS uses its chart's native `hpa` values block.
+    coredns_vars = yaml.safe_load((ROOT / "roles/coredns/vars/main.yml").read_text())
+    assert "hpa" in coredns_vars["_coredns_helm_values"]
+    assert "openstack_helm_hpa" not in (
+        ROOT / "roles/coredns/tasks/main.yml"
+    ).read_text()
 
-def test_all_openstack_roles_enable_resources_and_hpa():
-    hpa_roles = [
-        "barbican",
-        "cinder",
-        "coredns",
-        "designate",
-        "glance",
-        "heat",
-        "horizon",
-        "ironic",
-        "keystone",
-        "magnum",
-        "manila",
-        "neutron",
-        "nova",
-        "octavia",
-        "placement",
-        "staffeln",
-    ]
-    resource_only_roles = ["memcached", "ovn", "openvswitch", "libvirt"]
-
-    for role in hpa_roles:
-        tasks_path = ROOT / "roles" / role / "tasks/main.yml"
-        if not tasks_path.exists():
-            tasks_path = ROOT / "roles" / role / "tasks/main.yaml"
-        assert (
-            "openstack_helm_hpa" in tasks_path.read_text()
-        ), f"Role {role} must include openstack_helm_hpa"
-
-    for role in [r for r in hpa_roles if r != "coredns"] + resource_only_roles:
+    for role in resource_only_roles:
         vars_data = yaml.safe_load(
             (ROOT / "roles" / role / "vars/main.yml").read_text()
         )
@@ -214,8 +170,6 @@ def test_downstream_pxc_and_memcached_connection_budgets():
     assert "max_connections=8192" in pxc_conf
     pxc_max_connections = 8192
 
-    # Service -> (max_replicas, workers_per_pod, pools_per_worker, max_pool_size)
-    # Nova API uses api_db + cell0 + cell1 pools (3 pools); others use 1 DB pool.
     loader = DataLoader()
     global_defaults = load_vars(loader, ROOT / "roles/defaults/defaults/main.yml")
 
@@ -306,13 +260,6 @@ def test_downstream_pxc_and_memcached_connection_budgets():
             1,
             5,
         ),
-        (
-            "octavia-worker",
-            resolve_max("octavia", "octavia_worker_hpa_max_replicas"),
-            4,
-            1,
-            5,
-        ),
         ("magnum-api", resolve_max("magnum", "magnum_api_hpa_max_replicas"), 4, 1, 5),
         (
             "magnum-conductor",
@@ -331,8 +278,6 @@ def test_downstream_pxc_and_memcached_connection_budgets():
         ),
     ]
     total_steady_db_conns = sum(r * w * p * m for _, r, w, p, m in db_consumers)
-    # Must stay comfortably below PXC max_connections=8192 even if every single
-    # service simultaneously scales to maxReplicas.
     assert total_steady_db_conns < pxc_max_connections * 0.60, (
         f"Total worst-case steady-state DB connections ({total_steady_db_conns}) "
         f"exceeds 60% of PXC max_connections ({pxc_max_connections})"
@@ -406,8 +351,6 @@ def test_aio_cpu_request_budget():
             node = res[key[0]][key[1]] if isinstance(key, tuple) else res[key]
             total_cpu_m += parse_cpu_millicores(node["requests"]["cpu"])
 
-    # Infrastructure + Monitoring + RabbitMQ already request ~9,400m on AIO,
-    # so OpenStack pods must stay <= 4,500m to preserve >= 2,000m headroom on 16-vCPU CI nodes.
     assert (
         total_cpu_m <= 4500
     ), f"Total AIO OpenStack CPU requests ({total_cpu_m}m) exceeds 4500m budget"

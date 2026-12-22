@@ -22,31 +22,6 @@
     kubeconfig: "{{ heat_helm_kubeconfig }}"
     values: "{{ _heat_helm_values | combine(heat_helm_values, recursive=True) }}"
 
-- name: Configure HorizontalPodAutoscalers
-  ansible.builtin.include_role:
-    name: openstack_helm_hpa
-  loop:
-    - target_name: heat-api
-      min_replicas: "{{ heat_api_hpa_min_replicas }}"
-      max_replicas: "{{ heat_api_hpa_max_replicas }}"
-      cpu_utilization: "{{ heat_api_hpa_cpu_utilization }}"
-    - target_name: heat-cfn
-      min_replicas: "{{ heat_cfn_hpa_min_replicas }}"
-      max_replicas: "{{ heat_cfn_hpa_max_replicas }}"
-      cpu_utilization: "{{ heat_cfn_hpa_cpu_utilization }}"
-    - target_name: heat-engine
-      min_replicas: "{{ heat_engine_hpa_min_replicas }}"
-      max_replicas: "{{ heat_engine_hpa_max_replicas }}"
-      cpu_utilization: "{{ heat_engine_hpa_cpu_utilization }}"
-  vars:
-    openstack_helm_hpa_enabled: "{{ heat_hpa_enabled }}"
-    openstack_helm_hpa_namespace: "{{ heat_helm_release_namespace }}"
-    openstack_helm_hpa_kubeconfig: "{{ heat_helm_kubeconfig }}"
-    openstack_helm_hpa_target_name: "{{ item.target_name }}"
-    openstack_helm_hpa_min_replicas: "{{ item.min_replicas }}"
-    openstack_helm_hpa_max_replicas: "{{ item.max_replicas }}"
-    openstack_helm_hpa_cpu_utilization: "{{ item.cpu_utilization }}"
-
 - name: Create Ingress
   ansible.builtin.include_role:
     name: openstack_helm_ingress

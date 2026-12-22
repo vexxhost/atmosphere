@@ -36,27 +36,6 @@
     kubeconfig: "{{ cinder_helm_kubeconfig }}"
     values: "{{ _cinder_helm_values | combine(cinder_helm_values, recursive=True) }}"
 
-- name: Configure HorizontalPodAutoscalers
-  ansible.builtin.include_role:
-    name: openstack_helm_hpa
-  loop:
-    - target_name: cinder-api
-      min_replicas: "{{ cinder_api_hpa_min_replicas }}"
-      max_replicas: "{{ cinder_api_hpa_max_replicas }}"
-      cpu_utilization: "{{ cinder_api_hpa_cpu_utilization }}"
-    - target_name: cinder-scheduler
-      min_replicas: "{{ cinder_scheduler_hpa_min_replicas }}"
-      max_replicas: "{{ cinder_scheduler_hpa_max_replicas }}"
-      cpu_utilization: "{{ cinder_scheduler_hpa_cpu_utilization }}"
-  vars:
-    openstack_helm_hpa_enabled: "{{ cinder_hpa_enabled }}"
-    openstack_helm_hpa_namespace: "{{ cinder_helm_release_namespace }}"
-    openstack_helm_hpa_kubeconfig: "{{ cinder_helm_kubeconfig }}"
-    openstack_helm_hpa_target_name: "{{ item.target_name }}"
-    openstack_helm_hpa_min_replicas: "{{ item.min_replicas }}"
-    openstack_helm_hpa_max_replicas: "{{ item.max_replicas }}"
-    openstack_helm_hpa_cpu_utilization: "{{ item.cpu_utilization }}"
-
 - name: Create Ingress
   ansible.builtin.include_role:
     name: openstack_helm_ingress

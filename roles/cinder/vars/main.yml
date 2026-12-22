@@ -22,6 +22,29 @@ __cinder_helm_values:
     replicas:
       api: "{{ cinder_api_hpa_min_replicas | int }}"
       scheduler: "{{ cinder_scheduler_hpa_min_replicas | int }}"
+    autoscaling:
+      api:
+        enabled: "{{ cinder_hpa_enabled | bool }}"
+        minReplicas: "{{ cinder_api_hpa_min_replicas | int }}"
+        maxReplicas: "{{ cinder_api_hpa_max_replicas | int }}"
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: "{{ cinder_api_hpa_cpu_utilization | int }}"
+      scheduler:
+        enabled: "{{ cinder_hpa_enabled | bool }}"
+        minReplicas: "{{ cinder_scheduler_hpa_min_replicas | int }}"
+        maxReplicas: "{{ cinder_scheduler_hpa_max_replicas | int }}"
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: "{{ cinder_scheduler_hpa_cpu_utilization | int }}"
     resources:
       enabled: true
       api:

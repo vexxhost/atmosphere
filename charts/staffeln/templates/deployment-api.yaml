@@ -30,7 +30,9 @@ metadata:
   labels:
 {{ tuple $envAll "staffeln" "api" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
 spec:
+{{- if not (and .Values.pod.autoscaling .Values.pod.autoscaling.api .Values.pod.autoscaling.api.enabled) }}
   replicas: {{ .Values.pod.replicas.api }}
+{{- end }}
   selector:
     matchLabels:
 {{ tuple $envAll "staffeln" "api" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}

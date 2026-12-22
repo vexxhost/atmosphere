@@ -23,15 +23,3 @@
     kubeconfig: "{{ coredns_helm_kubeconfig }}"
     values: "{{ _coredns_helm_values | combine(coredns_helm_values, recursive=True) }}"
 
-- name: Configure HorizontalPodAutoscaler
-  when: atmosphere_network_backend != 'ovn'
-  ansible.builtin.include_role:
-    name: openstack_helm_hpa
-  vars:
-    openstack_helm_hpa_enabled: "{{ coredns_hpa_enabled }}"
-    openstack_helm_hpa_namespace: "{{ coredns_helm_release_namespace }}"
-    openstack_helm_hpa_kubeconfig: "{{ coredns_helm_kubeconfig }}"
-    openstack_helm_hpa_target_name: neutron-coredns
-    openstack_helm_hpa_min_replicas: "{{ coredns_hpa_min_replicas }}"
-    openstack_helm_hpa_max_replicas: "{{ coredns_hpa_max_replicas }}"
-    openstack_helm_hpa_cpu_utilization: "{{ coredns_hpa_cpu_utilization }}"

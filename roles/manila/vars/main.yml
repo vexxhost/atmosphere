@@ -32,6 +32,29 @@ _manila_helm_values:
     replicas:
       api: "{{ manila_api_hpa_min_replicas | int }}"
       scheduler: "{{ manila_scheduler_hpa_min_replicas | int }}"
+    autoscaling:
+      api:
+        enabled: "{{ manila_hpa_enabled | bool }}"
+        minReplicas: "{{ manila_api_hpa_min_replicas | int }}"
+        maxReplicas: "{{ manila_api_hpa_max_replicas | int }}"
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: "{{ manila_api_hpa_cpu_utilization | int }}"
+      scheduler:
+        enabled: "{{ manila_hpa_enabled | bool }}"
+        minReplicas: "{{ manila_scheduler_hpa_min_replicas | int }}"
+        maxReplicas: "{{ manila_scheduler_hpa_max_replicas | int }}"
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: "{{ manila_scheduler_hpa_cpu_utilization | int }}"
     resources:
       enabled: true
       api:

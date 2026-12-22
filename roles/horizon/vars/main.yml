@@ -31,6 +31,18 @@ _horizon_helm_values:
           fsGroup: 42424
     replicas:
       server: "{{ horizon_hpa_min_replicas | int }}"
+    autoscaling:
+      server:
+        enabled: "{{ horizon_hpa_enabled | bool }}"
+        minReplicas: "{{ horizon_hpa_min_replicas | int }}"
+        maxReplicas: "{{ horizon_hpa_max_replicas | int }}"
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: "{{ horizon_hpa_cpu_utilization | int }}"
     resources:
       enabled: true
       server:

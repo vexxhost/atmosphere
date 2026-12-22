@@ -71,7 +71,7 @@ Setting ``<service>_hpa_enabled: false`` cleanly removes the corresponding
 Scaling Behavior
 ================
 
-By default (``roles/openstack_helm_hpa/defaults/main.yml``):
+By default (configured in the OpenStack-Helm charts under ``pod.autoscaling``):
 
 * **Scale-up** uses ``stabilizationWindowSeconds: 60`` and scales by up to
   ``100%`` or ``2`` pods per ``60s`` (whichever is greater) so transient
@@ -80,6 +80,17 @@ By default (``roles/openstack_helm_hpa/defaults/main.yml``):
 * **Scale-down** uses ``stabilizationWindowSeconds: 300`` (5 minutes) and
   removes at most ``1`` pod per ``60s`` to avoid flapping and allow warm worker
   pools to drain cleanly.
+
+Zero-Drop Graceful Scale-Down
+=============================
+
+All uWSGI-based OpenStack API charts enable ``uwsgi-shutdown-manager`` as PID 1
+with a ``105s`` termination grace period (``180s`` on Nova). When Kubernetes
+terminates a Pod during HPA scale-down or rolling updates,
+``uwsgi-shutdown-manager`` polls the local uWSGI stats server (``127.0.0.1:1717``)
+until traffic and in-flight workers drain cleanly before forwarding ``SIGTERM`` to
+uWSGI, preventing connection resets and ``HTTP 502`` errors during
+``EndpointSlice`` propagation.
 
 Downstream Connection Budgets
 =============================

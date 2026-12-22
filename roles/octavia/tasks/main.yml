@@ -111,27 +111,6 @@
     timeout: "{{ octavia_helm_timeout }}"
     values: "{{ _octavia_helm_values | combine(octavia_helm_values, recursive=True) }}"
 
-- name: Configure HorizontalPodAutoscalers
-  ansible.builtin.include_role:
-    name: openstack_helm_hpa
-  loop:
-    - target_name: octavia-api
-      min_replicas: "{{ octavia_api_hpa_min_replicas }}"
-      max_replicas: "{{ octavia_api_hpa_max_replicas }}"
-      cpu_utilization: "{{ octavia_api_hpa_cpu_utilization }}"
-    - target_name: octavia-worker
-      min_replicas: "{{ octavia_worker_hpa_min_replicas }}"
-      max_replicas: "{{ octavia_worker_hpa_max_replicas }}"
-      cpu_utilization: "{{ octavia_worker_hpa_cpu_utilization }}"
-  vars:
-    openstack_helm_hpa_enabled: "{{ octavia_hpa_enabled }}"
-    openstack_helm_hpa_namespace: "{{ octavia_helm_release_namespace }}"
-    openstack_helm_hpa_kubeconfig: "{{ octavia_helm_kubeconfig }}"
-    openstack_helm_hpa_target_name: "{{ item.target_name }}"
-    openstack_helm_hpa_min_replicas: "{{ item.min_replicas }}"
-    openstack_helm_hpa_max_replicas: "{{ item.max_replicas }}"
-    openstack_helm_hpa_cpu_utilization: "{{ item.cpu_utilization }}"
-
 - name: Add implied roles
   run_once: true
   ansible.builtin.command:

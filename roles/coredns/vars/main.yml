@@ -16,6 +16,35 @@ _coredns_helm_values:
   image:
     repository: "{{ atmosphere_images['neutron_coredns'] | vexxhost.kubernetes.docker_image('name') }}"
   replicaCount: "{{ coredns_hpa_min_replicas | int }}"
+  hpa:
+    enabled: "{{ coredns_hpa_enabled | bool }}"
+    minReplicas: "{{ coredns_hpa_min_replicas | int }}"
+    maxReplicas: "{{ coredns_hpa_max_replicas | int }}"
+    metrics:
+      - type: Resource
+        resource:
+          name: cpu
+          target:
+            type: Utilization
+            averageUtilization: "{{ coredns_hpa_cpu_utilization | int }}"
+    behavior:
+      scaleUp:
+        stabilizationWindowSeconds: 60
+        selectPolicy: Max
+        policies:
+          - type: Percent
+            value: 100
+            periodSeconds: 60
+          - type: Pods
+            value: 2
+            periodSeconds: 60
+      scaleDown:
+        stabilizationWindowSeconds: 300
+        selectPolicy: Min
+        policies:
+          - type: Pods
+            value: 1
+            periodSeconds: 60
   resources:
     requests:
       cpu: 25m

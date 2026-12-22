@@ -23,6 +23,18 @@ _glance_helm_values:
       include_app_kubernetes_io: false
     replicas:
       api: "{{ glance_hpa_min_replicas | int }}"
+    autoscaling:
+      api:
+        enabled: "{{ glance_hpa_enabled | bool }}"
+        minReplicas: "{{ glance_hpa_min_replicas | int }}"
+        maxReplicas: "{{ glance_hpa_max_replicas | int }}"
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: "{{ glance_hpa_cpu_utilization | int }}"
     resources:
       enabled: true
       api:

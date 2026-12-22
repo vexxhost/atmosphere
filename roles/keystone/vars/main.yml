@@ -21,6 +21,18 @@ _keystone_helm_values:
       include_app_kubernetes_io: false
     replicas:
       api: "{{ keystone_hpa_min_replicas | int }}"
+    autoscaling:
+      api:
+        enabled: "{{ keystone_hpa_enabled | bool }}"
+        minReplicas: "{{ keystone_hpa_min_replicas | int }}"
+        maxReplicas: "{{ keystone_hpa_max_replicas | int }}"
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: "{{ keystone_hpa_cpu_utilization | int }}"
     resources:
       enabled: true
       api:

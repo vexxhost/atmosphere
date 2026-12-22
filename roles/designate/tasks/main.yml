@@ -26,18 +26,6 @@
     kubeconfig: "{{ designate_helm_kubeconfig }}"
     values: "{{ _designate_helm_values | combine(designate_helm_values, recursive=True) }}"
 
-- name: Configure HorizontalPodAutoscaler
-  ansible.builtin.include_role:
-    name: openstack_helm_hpa
-  vars:
-    openstack_helm_hpa_enabled: "{{ designate_hpa_enabled }}"
-    openstack_helm_hpa_namespace: "{{ designate_helm_release_namespace }}"
-    openstack_helm_hpa_kubeconfig: "{{ designate_helm_kubeconfig }}"
-    openstack_helm_hpa_target_name: designate-api
-    openstack_helm_hpa_min_replicas: "{{ designate_hpa_min_replicas }}"
-    openstack_helm_hpa_max_replicas: "{{ designate_hpa_max_replicas }}"
-    openstack_helm_hpa_cpu_utilization: "{{ designate_hpa_cpu_utilization }}"
-
 - name: Create Ingress
   ansible.builtin.include_role:
     name: openstack_helm_ingress
