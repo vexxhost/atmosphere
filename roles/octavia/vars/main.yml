@@ -128,8 +128,8 @@ _octavia_helm_values:
                 secretName: "{{ octavia_jobboard_sentinel_secret_name }}"
     replicas:
       api: "{{ octavia_api_hpa_min_replicas | int }}"
-      worker: "{{ atmosphere_openstack_min_replicas | int }}"
-      housekeeping: "{{ atmosphere_openstack_min_replicas | int }}"
+      worker: 3
+      housekeeping: 3
     autoscaling:
       api:
         enabled: "{{ octavia_hpa_enabled | bool }}"

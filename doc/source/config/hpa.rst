@@ -7,20 +7,15 @@ Atmosphere deploys Kubernetes Metrics Server and configures
 memory resource requests and memory limits across all OpenStack control-plane
 services by default.
 
-Dynamic Replica Defaults
-========================
+Replica Defaults
+================
 
-Instead of hard-coding static ``3``-replica deployments for production and
-overriding every service to ``1`` for all-in-one deployments, Atmosphere sizes
-minimum replicas dynamically from the ``controllers`` inventory group:
-
-* **Single-controller (all-in-one):** ``atmosphere_openstack_min_replicas``
-  evaluates to ``1`` (and ``atmosphere_openstack_quorum_replicas`` to ``1``).
-* **Multi-controller (production HA):** ``atmosphere_openstack_min_replicas``
-  evaluates to ``2`` (maintaining N+1 availability with lower idle memory and
-  connection footprint while HPA absorbs traffic bursts), while quorum-based
-  services such as OVN OVSDB RAFT clusters remain at ``3``
-  (``atmosphere_openstack_quorum_replicas``).
+HPA-managed OpenStack services default to ``minReplicas: 2`` (maintaining N+1
+availability with lower idle memory and connection footprint while HPA absorbs
+traffic bursts), while non-autoscaled and quorum-based services (such as OVN
+OVSDB RAFT clusters) remain at ``3``. For single-node all-in-one deployments,
+override ``pod.autoscaling.<component>.minReplicas: 1`` alongside
+``pod.replicas.<component>: 1`` (or set ``<service>_hpa_min_replicas: 1``).
 
 Resource Requests and Limits
 ============================
@@ -45,9 +40,6 @@ in your inventory ``group_vars``:
 
    # Disable HPA and Metrics Server globally (not recommended for production).
    atmosphere_hpa_enabled: true
-
-   # Override the default minimum replicas for HPA-managed OpenStack services.
-   atmosphere_openstack_min_replicas: 2
 
    # Override the default maximum replicas for core OpenStack API services.
    atmosphere_hpa_max_replicas: 8
@@ -85,7 +77,7 @@ Zero-Drop Graceful Scale-Down
 =============================
 
 All uWSGI-based OpenStack API charts enable ``uwsgi-shutdown-manager`` as PID 1
-with a ``105s`` termination grace period (``180s`` on Nova). When Kubernetes
+with a ``105s`` termination grace period. When Kubernetes
 terminates a Pod during HPA scale-down or rolling updates,
 ``uwsgi-shutdown-manager`` polls the local uWSGI stats server (``127.0.0.1:1717``)
 until traffic and in-flight workers drain cleanly before forwarding ``SIGTERM`` to

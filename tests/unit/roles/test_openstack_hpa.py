@@ -4,7 +4,6 @@
 from inspect import signature
 from pathlib import Path
 
-import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
@@ -34,32 +33,14 @@ def parse_cpu_millicores(value):
     return int(float(s) * 1000)
 
 
-def render_defaults(overrides=None):
+def test_static_ha_replica_defaults():
     loader = DataLoader()
-    defaults = load_vars(loader, ROOT / "roles/defaults/defaults/main.yml")
-    return Templar(loader=loader, variables={**defaults, **(overrides or {})})
-
-
-@pytest.mark.parametrize(
-    "controllers, expected_min, expected_quorum",
-    [
-        (["aio"], 1, 1),
-        (["ctl1", "ctl2"], 2, 3),
-        (["ctl1", "ctl2", "ctl3"], 2, 3),
-    ],
-)
-def test_dynamic_replica_defaults(controllers, expected_min, expected_quorum):
-    templar = render_defaults({"groups": {"controllers": controllers}})
-    min_rep = int(
-        templar.template(trust_as_template("{{ atmosphere_openstack_min_replicas }}"))
-    )
-    quorum_rep = int(
-        templar.template(
-            trust_as_template("{{ atmosphere_openstack_quorum_replicas }}")
-        )
-    )
-    assert min_rep == expected_min
-    assert quorum_rep == expected_quorum
+    global_defaults = load_vars(loader, ROOT / "roles/defaults/defaults/main.yml")
+    assert "atmosphere_openstack_min_replicas" not in global_defaults
+    assert "atmosphere_openstack_quorum_replicas" not in global_defaults
+    assert global_defaults["atmosphere_hpa_enabled"] is True
+    assert global_defaults["atmosphere_hpa_max_replicas"] == 8
+    assert global_defaults["atmosphere_hpa_cpu_utilization"] == 70
 
 
 def test_all_openstack_roles_enable_resources_and_native_helm_hpa():

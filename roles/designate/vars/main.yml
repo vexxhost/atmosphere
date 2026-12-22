@@ -42,12 +42,12 @@ _designate_helm_values:
       include_app_kubernetes_io: false
     replicas:
       api: "{{ designate_hpa_min_replicas | int }}"
-      central: "{{ atmosphere_openstack_min_replicas | int }}"
-      mdns: "{{ atmosphere_openstack_min_replicas | int }}"
+      central: 3
+      mdns: 3
       # NOTE(mnaser): https://github.com/vexxhost/atmosphere/issues/2824
       producer: 1
-      sink: "{{ atmosphere_openstack_min_replicas | int }}"
-      worker: "{{ atmosphere_openstack_min_replicas | int }}"
+      sink: 3
+      worker: 3
     autoscaling:
       api:
         enabled: "{{ designate_hpa_enabled | bool }}"
