@@ -89,19 +89,13 @@ _magnum_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      api: "{{ magnum_api_hpa_min_replicas | int }}"
-      conductor: "{{ magnum_conductor_hpa_min_replicas | int }}"
+      api: 3
+      conductor: 3
     autoscaling:
       api:
-        enabled: "{{ magnum_hpa_enabled | bool }}"
-        minReplicas: "{{ magnum_api_hpa_min_replicas | int }}"
-        maxReplicas: "{{ magnum_api_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': magnum_api_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       conductor:
-        enabled: "{{ magnum_hpa_enabled | bool }}"
-        minReplicas: "{{ magnum_conductor_hpa_min_replicas | int }}"
-        maxReplicas: "{{ magnum_conductor_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': magnum_conductor_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       api:

@@ -23,21 +23,15 @@ __neutron_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      server: "{{ neutron_server_hpa_min_replicas | int }}"
-      rpc_server: "{{ neutron_rpc_server_hpa_min_replicas | int }}"
+      server: 3
+      rpc_server: 3
       periodic_worker: 1
       ovn_maintenance_worker: 1
     autoscaling:
       server:
-        enabled: "{{ neutron_hpa_enabled | bool }}"
-        minReplicas: "{{ neutron_server_hpa_min_replicas | int }}"
-        maxReplicas: "{{ neutron_server_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': neutron_server_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       rpc_server:
-        enabled: "{{ neutron_hpa_enabled | bool }}"
-        minReplicas: "{{ neutron_rpc_server_hpa_min_replicas | int }}"
-        maxReplicas: "{{ neutron_rpc_server_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': neutron_rpc_server_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       server:

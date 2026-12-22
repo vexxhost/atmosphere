@@ -41,7 +41,7 @@ _designate_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      api: "{{ designate_hpa_min_replicas | int }}"
+      api: 3
       central: 3
       mdns: 3
       # NOTE(mnaser): https://github.com/vexxhost/atmosphere/issues/2824
@@ -50,10 +50,7 @@ _designate_helm_values:
       worker: 3
     autoscaling:
       api:
-        enabled: "{{ designate_hpa_enabled | bool }}"
-        minReplicas: "{{ designate_hpa_min_replicas | int }}"
-        maxReplicas: "{{ designate_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': designate_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       api:

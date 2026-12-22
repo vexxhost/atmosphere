@@ -19,23 +19,3 @@ coredns_helm_chart_ref: /usr/local/src/coredns
 coredns_helm_release_namespace: openstack
 coredns_helm_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
 coredns_helm_values: {}
-
-# Enable HorizontalPodAutoscaler for Neutron CoreDNS.
-#
-# coredns_hpa_enabled: false
-coredns_hpa_enabled: "{{ atmosphere_hpa_enabled }}"
-
-# Minimum replicas for Neutron CoreDNS.
-#
-# coredns_hpa_min_replicas: 2
-coredns_hpa_min_replicas: 2
-
-# Maximum replicas for Neutron CoreDNS.
-#
-# coredns_hpa_max_replicas: 6
-coredns_hpa_max_replicas: 6
-
-# Target average CPU utilization percentage for Neutron CoreDNS HPA.
-#
-# coredns_hpa_cpu_utilization: 70
-coredns_hpa_cpu_utilization: "{{ atmosphere_hpa_cpu_utilization }}"

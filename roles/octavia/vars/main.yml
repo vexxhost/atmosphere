@@ -127,15 +127,12 @@ _octavia_helm_values:
               secret:
                 secretName: "{{ octavia_jobboard_sentinel_secret_name }}"
     replicas:
-      api: "{{ octavia_api_hpa_min_replicas | int }}"
+      api: 3
       worker: 3
       housekeeping: 3
     autoscaling:
       api:
-        enabled: "{{ octavia_hpa_enabled | bool }}"
-        minReplicas: "{{ octavia_api_hpa_min_replicas | int }}"
-        maxReplicas: "{{ octavia_api_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': octavia_api_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       api:

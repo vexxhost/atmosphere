@@ -30,19 +30,13 @@ _manila_helm_values:
               secret:
                 secretName: "{{ manila_helm_release_name }}-ssh-keys"
     replicas:
-      api: "{{ manila_api_hpa_min_replicas | int }}"
-      scheduler: "{{ manila_scheduler_hpa_min_replicas | int }}"
+      api: 3
+      scheduler: 3
     autoscaling:
       api:
-        enabled: "{{ manila_hpa_enabled | bool }}"
-        minReplicas: "{{ manila_api_hpa_min_replicas | int }}"
-        maxReplicas: "{{ manila_api_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': manila_api_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       scheduler:
-        enabled: "{{ manila_hpa_enabled | bool }}"
-        minReplicas: "{{ manila_scheduler_hpa_min_replicas | int }}"
-        maxReplicas: "{{ manila_scheduler_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': manila_scheduler_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       api:

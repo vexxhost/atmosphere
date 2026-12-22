@@ -42,38 +42,23 @@ _nova_helm_values:
     useHostNetwork:
       novncproxy: false
     replicas:
-      api_metadata: "{{ nova_api_metadata_hpa_min_replicas | int }}"
-      osapi: "{{ nova_osapi_hpa_min_replicas | int }}"
-      conductor: "{{ nova_conductor_hpa_min_replicas | int }}"
-      scheduler: "{{ nova_scheduler_hpa_min_replicas | int }}"
-      novncproxy: "{{ nova_novncproxy_hpa_min_replicas | int }}"
+      api_metadata: 3
+      osapi: 3
+      conductor: 3
+      scheduler: 3
+      novncproxy: 3
       spiceproxy: 3
     autoscaling:
       osapi:
-        enabled: "{{ nova_hpa_enabled | bool }}"
-        minReplicas: "{{ nova_osapi_hpa_min_replicas | int }}"
-        maxReplicas: "{{ nova_osapi_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': nova_osapi_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       api_metadata:
-        enabled: "{{ nova_hpa_enabled | bool }}"
-        minReplicas: "{{ nova_api_metadata_hpa_min_replicas | int }}"
-        maxReplicas: "{{ nova_api_metadata_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': nova_api_metadata_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       conductor:
-        enabled: "{{ nova_hpa_enabled | bool }}"
-        minReplicas: "{{ nova_conductor_hpa_min_replicas | int }}"
-        maxReplicas: "{{ nova_conductor_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': nova_conductor_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       scheduler:
-        enabled: "{{ nova_hpa_enabled | bool }}"
-        minReplicas: "{{ nova_scheduler_hpa_min_replicas | int }}"
-        maxReplicas: "{{ nova_scheduler_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': nova_scheduler_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       novncproxy:
-        enabled: "{{ nova_hpa_enabled | bool }}"
-        minReplicas: "{{ nova_novncproxy_hpa_min_replicas | int }}"
-        maxReplicas: "{{ nova_novncproxy_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': nova_novncproxy_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       api:

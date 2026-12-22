@@ -91,14 +91,11 @@ _ironic_helm_values:
         type:
           conductor: requiredDuringSchedulingIgnoredDuringExecution
     replicas:
-      api: "{{ ironic_hpa_min_replicas | int }}"
+      api: 3
       conductor: 3
     autoscaling:
       api:
-        enabled: "{{ ironic_hpa_enabled | bool }}"
-        minReplicas: "{{ ironic_hpa_min_replicas | int }}"
-        maxReplicas: "{{ ironic_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': ironic_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       api:

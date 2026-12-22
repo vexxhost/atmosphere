@@ -20,19 +20,13 @@ __cinder_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      api: "{{ cinder_api_hpa_min_replicas | int }}"
-      scheduler: "{{ cinder_scheduler_hpa_min_replicas | int }}"
+      api: 3
+      scheduler: 3
     autoscaling:
       api:
-        enabled: "{{ cinder_hpa_enabled | bool }}"
-        minReplicas: "{{ cinder_api_hpa_min_replicas | int }}"
-        maxReplicas: "{{ cinder_api_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': cinder_api_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       scheduler:
-        enabled: "{{ cinder_hpa_enabled | bool }}"
-        minReplicas: "{{ cinder_scheduler_hpa_min_replicas | int }}"
-        maxReplicas: "{{ cinder_scheduler_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': cinder_scheduler_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       api:

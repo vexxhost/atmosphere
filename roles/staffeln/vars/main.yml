@@ -20,19 +20,13 @@ _staffeln_helm_values:
     labels:
       include_app_kubernetes_io: false
     replicas:
-      api: "{{ staffeln_api_hpa_min_replicas | int }}"
-      conductor: "{{ staffeln_conductor_hpa_min_replicas | int }}"
+      api: 3
+      conductor: 3
     autoscaling:
       api:
-        enabled: "{{ staffeln_hpa_enabled | bool }}"
-        minReplicas: "{{ staffeln_api_hpa_min_replicas | int }}"
-        maxReplicas: "{{ staffeln_api_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': staffeln_api_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
       conductor:
-        enabled: "{{ staffeln_hpa_enabled | bool }}"
-        minReplicas: "{{ staffeln_conductor_hpa_min_replicas | int }}"
-        maxReplicas: "{{ staffeln_conductor_hpa_max_replicas | int }}"
-        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': staffeln_conductor_hpa_cpu_utilization | int}}}] }}"
+        enabled: true
     resources:
       enabled: true
       api:

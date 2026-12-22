@@ -1,29 +1,11 @@
 # Copyright (c) 2026 VEXXHOST, Inc.
 # SPDX-License-Identifier: Apache-2.0
 
-from inspect import signature
 from pathlib import Path
 
 import yaml
-from ansible.parsing.dataloader import DataLoader
-from ansible.template import Templar
-
-try:
-    from ansible.template import trust_as_template
-except ImportError:
-    # Ansible versions before 2.19 trust template strings by default.
-    def trust_as_template(value):
-        return value
-
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def load_vars(loader, path):
-    options = {}
-    if "trusted_as_template" in signature(loader.load_from_file).parameters:
-        options["trusted_as_template"] = True
-    return loader.load_from_file(str(path), **options)
 
 
 def parse_cpu_millicores(value):
@@ -31,16 +13,6 @@ def parse_cpu_millicores(value):
     if s.endswith("m"):
         return int(s[:-1])
     return int(float(s) * 1000)
-
-
-def test_static_ha_replica_defaults():
-    loader = DataLoader()
-    global_defaults = load_vars(loader, ROOT / "roles/defaults/defaults/main.yml")
-    assert "atmosphere_openstack_min_replicas" not in global_defaults
-    assert "atmosphere_openstack_quorum_replicas" not in global_defaults
-    assert global_defaults["atmosphere_hpa_enabled"] is True
-    assert global_defaults["atmosphere_hpa_max_replicas"] == 8
-    assert global_defaults["atmosphere_hpa_cpu_utilization"] == 70
 
 
 def test_all_openstack_roles_enable_resources_and_native_helm_hpa():
@@ -66,19 +38,11 @@ def test_all_openstack_roles_enable_resources_and_native_helm_hpa():
     # Standalone Ansible HPA role must not exist; HPAs are rendered natively by Helm.
     assert not (ROOT / "roles/openstack_helm_hpa").exists()
 
-    loader = DataLoader()
-    global_defaults = load_vars(loader, ROOT / "roles/defaults/defaults/main.yml")
-
     for role, keys in osh_hpa_roles.items():
         tasks_path = ROOT / "roles" / role / "tasks/main.yml"
         if not tasks_path.exists():
             tasks_path = ROOT / "roles" / role / "tasks/main.yaml"
         assert "openstack_helm_hpa" not in tasks_path.read_text()
-
-        dpath = ROOT / "roles" / role / "defaults/main.yml"
-        if not dpath.exists():
-            dpath = ROOT / "roles" / role / "defaults/main.yaml"
-        role_defaults = load_vars(loader, dpath)
 
         vars_data = yaml.safe_load(
             (ROOT / "roles" / role / "vars/main.yml").read_text()
@@ -91,29 +55,20 @@ def test_all_openstack_roles_enable_resources_and_native_helm_hpa():
         ), f"Role {role} must set pod.resources.enabled: true"
 
         autoscaling = helm_values["pod"]["autoscaling"]
-        templar = Templar(
-            loader=loader,
-            variables={
-                **global_defaults,
-                **role_defaults,
-                "groups": {"controllers": ["ctl1", "ctl2", "ctl3"]},
-            },
-        )
         for key in keys:
-            cfg = autoscaling[key]
-            assert templar.template(trust_as_template(cfg["enabled"])) is True
-            min_r = int(templar.template(trust_as_template(cfg["minReplicas"])))
-            max_r = int(templar.template(trust_as_template(cfg["maxReplicas"])))
-            metrics = templar.template(trust_as_template(cfg["metrics"]))
-            assert isinstance(metrics, list)
-            cpu_u = metrics[0]["resource"]["target"]["averageUtilization"]
-            assert isinstance(cpu_u, int) and not isinstance(cpu_u, bool)
-            assert 1 <= min_r <= max_r
-            assert 1 <= cpu_u <= 100
+            assert (
+                autoscaling[key]["enabled"] is True
+            ), f"Role {role} must set pod.autoscaling.{key}.enabled: true"
 
     # CoreDNS uses its chart's native `hpa` values block.
     coredns_vars = yaml.safe_load((ROOT / "roles/coredns/vars/main.yml").read_text())
-    assert "hpa" in coredns_vars["_coredns_helm_values"]
+    coredns_hpa = coredns_vars["_coredns_helm_values"]["hpa"]
+    assert coredns_hpa["enabled"] is True
+    assert isinstance(coredns_hpa["minReplicas"], int)
+    assert isinstance(coredns_hpa["maxReplicas"], int)
+    cpu_u = coredns_hpa["metrics"][0]["resource"]["target"]["averageUtilization"]
+    assert isinstance(cpu_u, int) and not isinstance(cpu_u, bool)
+    assert 1 <= cpu_u <= 100
     assert (
         "openstack_helm_hpa" not in (ROOT / "roles/coredns/tasks/main.yml").read_text()
     )
@@ -135,7 +90,7 @@ def test_kubernetes_playbook_enables_metrics_server():
     k8s_import = next(
         p for p in playbooks if p.get("import_playbook") == "vexxhost.kubernetes.site"
     )
-    assert "metrics_server_enabled" in k8s_import["vars"]
+    assert k8s_import["vars"]["metrics_server_enabled"] is True
     assert "metrics_server_image" in k8s_import["vars"]
 
 
@@ -148,112 +103,30 @@ def test_downstream_pxc_and_memcached_connection_budgets():
     assert "max_connections=8192" in pxc_conf
     pxc_max_connections = 8192
 
-    loader = DataLoader()
-    global_defaults = load_vars(loader, ROOT / "roles/defaults/defaults/main.yml")
-
-    def resolve_max(role, var_name):
-        dpath = ROOT / "roles" / role / "defaults/main.yml"
-        if not dpath.exists():
-            dpath = ROOT / "roles" / role / "defaults/main.yaml"
-        rdef = load_vars(loader, dpath)
-        templar = Templar(loader=loader, variables={**global_defaults, **rdef})
-        return int(templar.template(trust_as_template("{{ " + var_name + " }}")))
-
+    # Chart default maxReplicas: 8 for core APIs, 6 for secondary APIs and RPC workers.
     db_consumers = [
-        ("keystone-api", resolve_max("keystone", "keystone_hpa_max_replicas"), 4, 1, 5),
-        ("barbican-api", resolve_max("barbican", "barbican_hpa_max_replicas"), 2, 1, 5),
-        ("glance-api", resolve_max("glance", "glance_hpa_max_replicas"), 4, 1, 5),
-        (
-            "staffeln-api",
-            resolve_max("staffeln", "staffeln_api_hpa_max_replicas"),
-            2,
-            1,
-            5,
-        ),
-        (
-            "staffeln-conductor",
-            resolve_max("staffeln", "staffeln_conductor_hpa_max_replicas"),
-            2,
-            1,
-            5,
-        ),
-        ("cinder-api", resolve_max("cinder", "cinder_api_hpa_max_replicas"), 4, 1, 5),
-        (
-            "cinder-scheduler",
-            resolve_max("cinder", "cinder_scheduler_hpa_max_replicas"),
-            1,
-            1,
-            5,
-        ),
-        (
-            "placement-api",
-            resolve_max("placement", "placement_hpa_max_replicas"),
-            4,
-            1,
-            5,
-        ),
-        ("nova-api-osapi", resolve_max("nova", "nova_osapi_hpa_max_replicas"), 4, 3, 5),
-        (
-            "nova-api-metadata",
-            resolve_max("nova", "nova_api_metadata_hpa_max_replicas"),
-            4,
-            2,
-            5,
-        ),
-        (
-            "nova-conductor",
-            resolve_max("nova", "nova_conductor_hpa_max_replicas"),
-            4,
-            3,
-            5,
-        ),
-        (
-            "nova-scheduler",
-            resolve_max("nova", "nova_scheduler_hpa_max_replicas"),
-            4,
-            2,
-            5,
-        ),
-        (
-            "neutron-server",
-            resolve_max("neutron", "neutron_server_hpa_max_replicas"),
-            4,
-            1,
-            5,
-        ),
-        (
-            "neutron-rpc-server",
-            resolve_max("neutron", "neutron_rpc_server_hpa_max_replicas"),
-            4,
-            1,
-            5,
-        ),
-        ("heat-api", resolve_max("heat", "heat_api_hpa_max_replicas"), 4, 1, 5),
-        ("heat-cfn", resolve_max("heat", "heat_cfn_hpa_max_replicas"), 4, 1, 5),
-        ("heat-engine", resolve_max("heat", "heat_engine_hpa_max_replicas"), 4, 1, 5),
-        (
-            "octavia-api",
-            resolve_max("octavia", "octavia_api_hpa_max_replicas"),
-            4,
-            1,
-            5,
-        ),
-        ("magnum-api", resolve_max("magnum", "magnum_api_hpa_max_replicas"), 4, 1, 5),
-        (
-            "magnum-conductor",
-            resolve_max("magnum", "magnum_conductor_hpa_max_replicas"),
-            4,
-            1,
-            5,
-        ),
-        ("manila-api", resolve_max("manila", "manila_api_hpa_max_replicas"), 4, 1, 5),
-        (
-            "manila-scheduler",
-            resolve_max("manila", "manila_scheduler_hpa_max_replicas"),
-            1,
-            1,
-            5,
-        ),
+        ("keystone-api", 8, 4, 1, 5),
+        ("barbican-api", 6, 2, 1, 5),
+        ("glance-api", 6, 4, 1, 5),
+        ("staffeln-api", 6, 2, 1, 5),
+        ("staffeln-conductor", 6, 2, 1, 5),
+        ("cinder-api", 6, 4, 1, 5),
+        ("cinder-scheduler", 6, 1, 1, 5),
+        ("placement-api", 8, 4, 1, 5),
+        ("nova-api-osapi", 8, 4, 3, 5),
+        ("nova-api-metadata", 6, 4, 2, 5),
+        ("nova-conductor", 6, 4, 3, 5),
+        ("nova-scheduler", 6, 4, 2, 5),
+        ("neutron-server", 8, 4, 1, 5),
+        ("neutron-rpc-server", 6, 4, 1, 5),
+        ("heat-api", 8, 4, 1, 5),
+        ("heat-cfn", 6, 4, 1, 5),
+        ("heat-engine", 6, 4, 1, 5),
+        ("octavia-api", 6, 4, 1, 5),
+        ("magnum-api", 6, 4, 1, 5),
+        ("magnum-conductor", 6, 4, 1, 5),
+        ("manila-api", 6, 4, 1, 5),
+        ("manila-scheduler", 6, 1, 1, 5),
     ]
     total_steady_db_conns = sum(r * w * p * m for _, r, w, p, m in db_consumers)
     assert total_steady_db_conns < pxc_max_connections * 0.60, (
