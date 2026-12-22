@@ -36,4 +36,5 @@ func TestHelmValues(t *testing.T) {
 	require.NoError(t, err)
 
 	testutils.TestAllPodsHaveAntiAffinityType(t, vals)
+	testutils.TestAllPodsHaveResources(t, vals)
 }

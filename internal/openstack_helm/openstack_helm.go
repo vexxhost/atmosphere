@@ -28,6 +28,8 @@ type Pod struct {
 	PriorityClass    PodPriorityClassConfig    `yaml:"priorityClassName,omitempty"`
 	RuntimeClass     PodRuntimeClassConfig     `yaml:"runtimeClassName,omitempty"`
 	Mounts           map[string]PodMount       `yaml:"mounts,omitempty"`
+	Resources        map[string]interface{}    `yaml:"resources,omitempty"`
+	Autoscaling      map[string]interface{}    `yaml:"autoscaling,omitempty"`
 	AntiAffinityType PodAntiAffinityTypeConfig `yaml:"affinity.anti.type,omitempty"`
 }
 

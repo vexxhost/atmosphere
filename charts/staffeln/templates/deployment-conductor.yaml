@@ -63,7 +63,9 @@ metadata:
   labels:
 {{ tuple $envAll "staffeln" "conductor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
 spec:
+{{- if not (and .Values.pod.autoscaling .Values.pod.autoscaling.conductor .Values.pod.autoscaling.conductor.enabled) }}
   replicas: {{ .Values.pod.replicas.conductor }}
+{{- end }}
   selector:
     matchLabels:
 {{ tuple $envAll "staffeln" "conductor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}

@@ -134,6 +134,9 @@ provisioner:
           pod:
             replicas:
               api: 1
+            autoscaling:
+              api:
+                minReplicas: 1
         # Horizon
         openstack_helm_endpoints_horizon_api_host: "dashboard.{{ domain_name }}"
         openstack_helm_endpoints_horizon_mariadb_password: secrete123
@@ -141,6 +144,9 @@ provisioner:
           pod:
             replicas:
               server: 1
+            autoscaling:
+              server:
+                minReplicas: 1
         cinder_helm_values:
           conf:
             cinder:

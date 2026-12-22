@@ -32,6 +32,41 @@ _manila_helm_values:
     replicas:
       api: 3
       scheduler: 3
+    autoscaling:
+      api:
+        enabled: true
+      scheduler:
+        enabled: true
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      scheduler:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      share:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      data:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
   bootstrap:
     structured:
       flavors: null

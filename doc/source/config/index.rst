@@ -6,6 +6,7 @@ Configuration Guide
    :maxdepth: 2
 
    ingress
+   hpa
    horizon
    libvirt
    magnum
