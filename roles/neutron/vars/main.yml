@@ -32,24 +32,12 @@ __neutron_helm_values:
         enabled: "{{ neutron_hpa_enabled | bool }}"
         minReplicas: "{{ neutron_server_hpa_min_replicas | int }}"
         maxReplicas: "{{ neutron_server_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ neutron_server_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': neutron_server_hpa_cpu_utilization | int}}}] }}"
       rpc_server:
         enabled: "{{ neutron_hpa_enabled | bool }}"
         minReplicas: "{{ neutron_rpc_server_hpa_min_replicas | int }}"
         maxReplicas: "{{ neutron_rpc_server_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ neutron_rpc_server_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': neutron_rpc_server_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       server:

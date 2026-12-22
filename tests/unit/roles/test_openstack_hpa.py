@@ -123,13 +123,10 @@ def test_all_openstack_roles_enable_resources_and_native_helm_hpa():
             assert templar.template(trust_as_template(cfg["enabled"])) is True
             min_r = int(templar.template(trust_as_template(cfg["minReplicas"])))
             max_r = int(templar.template(trust_as_template(cfg["maxReplicas"])))
-            cpu_u = int(
-                templar.template(
-                    trust_as_template(
-                        cfg["metrics"][0]["resource"]["target"]["averageUtilization"]
-                    )
-                )
-            )
+            metrics = templar.template(trust_as_template(cfg["metrics"]))
+            assert isinstance(metrics, list)
+            cpu_u = metrics[0]["resource"]["target"]["averageUtilization"]
+            assert isinstance(cpu_u, int) and not isinstance(cpu_u, bool)
             assert 1 <= min_r <= max_r
             assert 1 <= cpu_u <= 100
 

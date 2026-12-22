@@ -20,13 +20,7 @@ _coredns_helm_values:
     enabled: "{{ coredns_hpa_enabled | bool }}"
     minReplicas: "{{ coredns_hpa_min_replicas | int }}"
     maxReplicas: "{{ coredns_hpa_max_replicas | int }}"
-    metrics:
-      - type: Resource
-        resource:
-          name: cpu
-          target:
-            type: Utilization
-            averageUtilization: "{{ coredns_hpa_cpu_utilization | int }}"
+    metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': coredns_hpa_cpu_utilization | int}}}] }}"
     behavior:
       scaleUp:
         stabilizationWindowSeconds: 60

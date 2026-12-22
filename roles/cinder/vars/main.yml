@@ -27,24 +27,12 @@ __cinder_helm_values:
         enabled: "{{ cinder_hpa_enabled | bool }}"
         minReplicas: "{{ cinder_api_hpa_min_replicas | int }}"
         maxReplicas: "{{ cinder_api_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ cinder_api_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': cinder_api_hpa_cpu_utilization | int}}}] }}"
       scheduler:
         enabled: "{{ cinder_hpa_enabled | bool }}"
         minReplicas: "{{ cinder_scheduler_hpa_min_replicas | int }}"
         maxReplicas: "{{ cinder_scheduler_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ cinder_scheduler_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': cinder_scheduler_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       api:

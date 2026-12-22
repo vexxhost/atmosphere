@@ -26,13 +26,7 @@ _keystone_helm_values:
         enabled: "{{ keystone_hpa_enabled | bool }}"
         minReplicas: "{{ keystone_hpa_min_replicas | int }}"
         maxReplicas: "{{ keystone_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ keystone_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': keystone_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       api:

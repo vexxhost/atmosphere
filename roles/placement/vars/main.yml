@@ -26,13 +26,7 @@ _placement_helm_values:
         enabled: "{{ placement_hpa_enabled | bool }}"
         minReplicas: "{{ placement_hpa_min_replicas | int }}"
         maxReplicas: "{{ placement_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ placement_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': placement_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       api:

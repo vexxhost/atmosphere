@@ -26,13 +26,7 @@ _barbican_helm_values:
         enabled: "{{ barbican_hpa_enabled | bool }}"
         minReplicas: "{{ barbican_hpa_min_replicas | int }}"
         maxReplicas: "{{ barbican_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ barbican_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': barbican_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       api:

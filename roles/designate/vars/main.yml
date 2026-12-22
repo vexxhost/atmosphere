@@ -53,13 +53,7 @@ _designate_helm_values:
         enabled: "{{ designate_hpa_enabled | bool }}"
         minReplicas: "{{ designate_hpa_min_replicas | int }}"
         maxReplicas: "{{ designate_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ designate_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': designate_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       api:

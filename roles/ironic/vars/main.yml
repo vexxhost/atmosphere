@@ -98,13 +98,7 @@ _ironic_helm_values:
         enabled: "{{ ironic_hpa_enabled | bool }}"
         minReplicas: "{{ ironic_hpa_min_replicas | int }}"
         maxReplicas: "{{ ironic_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ ironic_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': ironic_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       api:

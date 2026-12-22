@@ -29,35 +29,17 @@ _heat_helm_values:
         enabled: "{{ heat_hpa_enabled | bool }}"
         minReplicas: "{{ heat_api_hpa_min_replicas | int }}"
         maxReplicas: "{{ heat_api_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ heat_api_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': heat_api_hpa_cpu_utilization | int}}}] }}"
       cfn:
         enabled: "{{ heat_hpa_enabled | bool }}"
         minReplicas: "{{ heat_cfn_hpa_min_replicas | int }}"
         maxReplicas: "{{ heat_cfn_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ heat_cfn_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': heat_cfn_hpa_cpu_utilization | int}}}] }}"
       engine:
         enabled: "{{ heat_hpa_enabled | bool }}"
         minReplicas: "{{ heat_engine_hpa_min_replicas | int }}"
         maxReplicas: "{{ heat_engine_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ heat_engine_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': heat_engine_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       api:

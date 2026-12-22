@@ -96,24 +96,12 @@ _magnum_helm_values:
         enabled: "{{ magnum_hpa_enabled | bool }}"
         minReplicas: "{{ magnum_api_hpa_min_replicas | int }}"
         maxReplicas: "{{ magnum_api_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ magnum_api_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': magnum_api_hpa_cpu_utilization | int}}}] }}"
       conductor:
         enabled: "{{ magnum_hpa_enabled | bool }}"
         minReplicas: "{{ magnum_conductor_hpa_min_replicas | int }}"
         maxReplicas: "{{ magnum_conductor_hpa_max_replicas | int }}"
-        metrics:
-          - type: Resource
-            resource:
-              name: cpu
-              target:
-                type: Utilization
-                averageUtilization: "{{ magnum_conductor_hpa_cpu_utilization | int }}"
+        metrics: "{{ [{'type': 'Resource', 'resource': {'name': 'cpu', 'target': {'type': 'Utilization', 'averageUtilization': magnum_conductor_hpa_cpu_utilization | int}}}] }}"
     resources:
       enabled: true
       api:
