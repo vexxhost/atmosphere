@@ -136,9 +136,9 @@ def test_all_openstack_roles_enable_resources_and_native_helm_hpa():
     # CoreDNS uses its chart's native `hpa` values block.
     coredns_vars = yaml.safe_load((ROOT / "roles/coredns/vars/main.yml").read_text())
     assert "hpa" in coredns_vars["_coredns_helm_values"]
-    assert "openstack_helm_hpa" not in (
-        ROOT / "roles/coredns/tasks/main.yml"
-    ).read_text()
+    assert (
+        "openstack_helm_hpa" not in (ROOT / "roles/coredns/tasks/main.yml").read_text()
+    )
 
     for role in resource_only_roles:
         vars_data = yaml.safe_load(
