@@ -15,6 +15,18 @@
 - name: Install Ceph
   ansible.builtin.import_playbook: vexxhost.atmosphere.ceph
 
+- name: Configure the AIO pod limit
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Give the AIO node room for service pods and Helm hook jobs
+      ansible.builtin.set_fact:
+        kubernetes_kubeadm_extra_args:
+          kubelet:
+            max-pods: "150"
+      tags:
+        - always
+
 - name: Install Kubernetes
   ansible.builtin.import_playbook: vexxhost.atmosphere.kubernetes
 
