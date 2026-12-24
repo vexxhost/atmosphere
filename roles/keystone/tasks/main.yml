@@ -113,6 +113,8 @@
     redirect_uris:
       - "{{ keystone_oidc_redirect_uri }}"
       - "https://{{ openstack_helm_endpoints_horizon_api_host }}/auth/logout/"
+    attributes:
+      post.logout.redirect.uris: "https://{{ openstack_helm_endpoints_horizon_api_host }}/auth/logout/##https://{{ openstack_helm_endpoints_horizon_api_host }}/"
   loop: "{{ keystone_domains }}"
   loop_control:
     label: "{{ item.name }}"
