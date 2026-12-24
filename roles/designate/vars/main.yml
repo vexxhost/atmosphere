@@ -25,8 +25,17 @@ _designate_helm_values:
         max_overflow: 50
         max_pool_size: 5
         pool_timeout: 30
+      # The oslo.service threading backend (2026.1) needs an integer worker
+      # count; the default (None) makes these services exit on start.
       service:central:
         managed_resource_tenant_id: "{{ _designate_project_info.projects[0].id }}"
+        workers: 4
+      service:mdns:
+        workers: 4
+      service:producer:
+        workers: 4
+      service:worker:
+        workers: 4
     pools: "{{ designate_pools | to_yaml }}"
     rabbitmq:
       policies:
