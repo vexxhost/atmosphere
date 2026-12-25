@@ -1752,3 +1752,234 @@ tests:
               summary: "NGINX Ingress TLS: certificate expires within 7 days and will break HTTPS for its hosts"
               description: "The TLS certificate in Secret openstack/wildcard-certs served by NGINX Ingress expires in 3d 0h 0m 0s, which is below the 7-day critical threshold. Every host using this Secret fails TLS verification once it expires. Normal behavior is more than 21 days remaining."
               runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#nginxingresstlscertificateexpiringcritical"
+
+  # OpenvSwitchContainerRestarted - should fire once, with the node, when one restart is reported by two kube-state-metrics instances
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",container="openvswitch-vswitchd"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-b",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",container="openvswitch-vswitchd"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",container="openvswitch-db"}'
+        values: '0x40'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",node="ctl1"}'
+        values: '1x40'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-b",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",node="ctl1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts:
+          - exp_labels:
+              namespace: openstack
+              pod: openvswitch-abcde
+              container: openvswitch-vswitchd
+              node: ctl1
+              severity: P1
+            exp_annotations:
+              summary: "Open vSwitch: container restart may have interrupted traffic on a node"
+              description: "Container openvswitch-vswitchd in pod openvswitch-abcde on node ctl1 restarted 1 time(s) in the last 5 minutes (threshold: any restart). Traffic through this node may have been interrupted. If it is a gateway node, check router failover. Normal behavior is no restarts."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#openvswitchcontainerrestarted"
+      - eval_time: 12m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+
+  # OpenvSwitchContainerRestarted - should fire for a DaemonSet with a hash in its name
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-0123456789abcdef-abcde",uid="openvswitch-0123456789abcdef-abcde",container="openvswitch-db"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-0123456789abcdef-abcde",uid="openvswitch-0123456789abcdef-abcde",node="kvm1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts:
+          - exp_labels:
+              namespace: openstack
+              pod: openvswitch-0123456789abcdef-abcde
+              container: openvswitch-db
+              node: kvm1
+              severity: P1
+            exp_annotations:
+              summary: "Open vSwitch: container restart may have interrupted traffic on a node"
+              description: "Container openvswitch-db in pod openvswitch-0123456789abcdef-abcde on node kvm1 restarted 1 time(s) in the last 5 minutes (threshold: any restart). Traffic through this node may have been interrupted. If it is a gateway node, check router failover. Normal behavior is no restarts."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#openvswitchcontainerrestarted"
+
+  # OpenvSwitchContainerRestarted - should NOT fire for a steady pod with old restarts, or for other pods and containers
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",container="openvswitch-vswitchd"}'
+        values: '3x40'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",node="ctl1"}'
+        values: '1x40'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-image-repo-sync-abcde",uid="openvswitch-image-repo-sync-abcde",container="image-repo-sync"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-image-repo-sync-abcde",uid="openvswitch-image-repo-sync-abcde",node="ctl1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+
+  # OpenvSwitchContainerRestarted - should NOT fire during a rollout: the new pod takes over while the old pod still runs,
+  # which restarts the old container shortly before the old pod is deleted
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",container="openvswitch-vswitchd"}'
+        values: '0x9 1 2 stale'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",node="ctl1"}'
+        values: '1x11 stale'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-fghij",uid="openvswitch-fghij",container="openvswitch-vswitchd"}'
+        values: '_x9 0x30'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-fghij",uid="openvswitch-fghij",node="ctl1"}'
+        values: '_x9 1x30'
+    alert_rule_test:
+      - eval_time: 5m30s
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+
+  # OpenvSwitchContainerRestarted - should fire during a rollout when a container in the new pod restarts once
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",container="openvswitch-vswitchd"}'
+        values: '0x9 1 2 stale'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-abcde",uid="openvswitch-abcde",node="ctl1"}'
+        values: '1x11 stale'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-fghij",uid="openvswitch-fghij",container="openvswitch-vswitchd"}'
+        values: '_x9 0x2 1x27'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="openvswitch-fghij",uid="openvswitch-fghij",node="ctl1"}'
+        values: '_x9 1x30'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: OpenvSwitchContainerRestarted
+        exp_alerts:
+          - exp_labels:
+              namespace: openstack
+              pod: openvswitch-fghij
+              container: openvswitch-vswitchd
+              node: ctl1
+              severity: P1
+            exp_annotations:
+              summary: "Open vSwitch: container restart may have interrupted traffic on a node"
+              description: "Container openvswitch-vswitchd in pod openvswitch-fghij on node ctl1 restarted 1 time(s) in the last 5 minutes (threshold: any restart). Traffic through this node may have been interrupted. If it is a gateway node, check router failover. Normal behavior is no restarts."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#openvswitchcontainerrestarted"
+
+  # OVNControllerContainerRestarted - should fire once, with the node, when one restart is reported by two kube-state-metrics instances
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",container="controller"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-b",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",container="controller"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",node="ctl1"}'
+        values: '1x40'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-b",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",node="ctl1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts:
+          - exp_labels:
+              namespace: openstack
+              pod: ovn-controller-abcde
+              container: controller
+              node: ctl1
+              severity: P1
+            exp_annotations:
+              summary: "OVN controller: container restart may have delayed network changes on a node"
+              description: "Container controller in pod ovn-controller-abcde on node ctl1 restarted 1 time(s) in the last 5 minutes (threshold: any restart). Network changes on this node were not applied while the container was down. If it is a gateway node, check router failover. Normal behavior is no restarts."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#ovncontrollercontainerrestarted"
+      - eval_time: 12m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts: []
+
+  # OVNControllerContainerRestarted - should fire for a per-node override DaemonSet with a hash in its name
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-0123456789abcdef-abcde",uid="ovn-controller-0123456789abcdef-abcde",container="controller"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-0123456789abcdef-abcde",uid="ovn-controller-0123456789abcdef-abcde",node="kvm1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts:
+          - exp_labels:
+              namespace: openstack
+              pod: ovn-controller-0123456789abcdef-abcde
+              container: controller
+              node: kvm1
+              severity: P1
+            exp_annotations:
+              summary: "OVN controller: container restart may have delayed network changes on a node"
+              description: "Container controller in pod ovn-controller-0123456789abcdef-abcde on node kvm1 restarted 1 time(s) in the last 5 minutes (threshold: any restart). Network changes on this node were not applied while the container was down. If it is a gateway node, check router failover. Normal behavior is no restarts."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#ovncontrollercontainerrestarted"
+
+  # OVNControllerContainerRestarted - should NOT fire for a steady pod with old restarts, or for logging sidecars
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",container="controller"}'
+        values: '3x40'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",container="vector"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",container="log-parser"}'
+        values: '0x9 1x30'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",node="ctl1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts: []
+
+  # OVNControllerContainerRestarted - should NOT fire when a rollout replaces a pod that had old restarts
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",container="controller"}'
+        values: '2x9 stale'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-abcde",uid="ovn-controller-abcde",node="ctl1"}'
+        values: '1x9 stale'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-fghij",uid="ovn-controller-fghij",container="controller"}'
+        values: '_x10 0x30'
+      - series: 'kube_pod_info{job="kube-state-metrics",instance="ksm-a",namespace="openstack",pod="ovn-controller-fghij",uid="ovn-controller-fghij",node="ctl1"}'
+        values: '_x10 1x30'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: OVNControllerContainerRestarted
+        exp_alerts: []
