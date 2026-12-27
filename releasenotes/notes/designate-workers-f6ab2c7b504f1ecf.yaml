@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Designate central, mDNS, producer and worker no longer crash on start
+    with OpenStack 2026.1 (``ValueError: 'workers' must be an int >= 1, not:
+    None``). The role now sets an explicit worker count of 4 for each, since
+    the oslo.service threading backend does not accept ``None``.
