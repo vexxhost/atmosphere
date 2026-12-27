@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    The Nova storage init job now uses the Cinder image, which ships the Ceph
+    CLI, like the Cinder storage init jobs. It used the Heat image, which has
+    no ``ceph`` command, so with ``atmosphere_storage.ephemeral.type: rbd``
+    the job crash-looped and the Nova Helm release timed out in its
+    post-upgrade hooks.
