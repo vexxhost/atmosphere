@@ -1,0 +1,25 @@
+---
+features:
+  - |
+    Added post-quantum cryptography support across edge ingress, Kubernetes
+    control plane, east-west networking, storage, messaging, caching, and OVN.
+    Public endpoints now negotiate hybrid ``X25519MLKEM768`` TLS 1.3 key
+    exchange through Envoy Gateway ``v1.10.0``, the Kubernetes control plane
+    and ``etcd`` run on Go 1.24+ releases, Cilium IPsec and Ceph ``msgr2``
+    secure mode encrypt cluster traffic, and ``cert-manager`` certificate key
+    algorithms are centralized for crypto-agility.
+security:
+  - |
+    Enforced TLS 1.3 on Percona XtraDB Cluster and Keycloak database
+    connections, removed insecure TLS verification bypasses in Magnum and
+    Grafana, restricted Nova VNC authentication to ``vencrypt``, and enabled
+    mTLS for OVN OVSDB and RabbitMQ.
+upgrade:
+  - |
+    Default edge ingress moved from the retired ``ingress-nginx`` controller to
+    Envoy Gateway ``v1.10.0``. Operators upgrading existing clusters can set
+    ``atmosphere_ingress_backend: ingress-nginx`` to defer the cutover.
+  - |
+    Default Kubernetes version moved to ``1.34.9``. Existing clusters running
+    ``1.28`` must upgrade sequentially through each minor version before
+    targeting ``1.34.9``.
