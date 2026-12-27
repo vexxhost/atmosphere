@@ -45,6 +45,10 @@
   delay: 5
   until: _keycloak_pip_install is not failed
 
+- name: Wait for the Percona XtraDB Cluster rollout
+  ansible.builtin.import_tasks:
+    file: wait_for_percona.yml
+
 - name: Check MySQL ready
   run_once: true
   community.mysql.mysql_info:
@@ -58,8 +62,6 @@
   retries: 120
   delay: 5
 
-# NOTE: The database can still restart while an upgrade rolls out new
-#       Percona XtraDB Cluster pods, even after one successful check above.
 - name: Create Keycloak database
   run_once: true
   community.mysql.mysql_db:
@@ -92,16 +94,6 @@
 #               node, otherwise a statement replicated to the cluster can
 #               succeed on one node and fail on the others, which evicts the
 #               node that ran it from the cluster.
-- name: Get the Percona XtraDB Cluster pods
-  run_once: true
-  kubernetes.core.k8s_info:
-    kind: Pod
-    namespace: openstack
-    label_selectors:
-      - app.kubernetes.io/component=pxc
-      - app.kubernetes.io/instance=percona-xtradb
-  register: _pxc_pods
-
 - name: Deploy Keycloak with relaxed strict mode
   block:
     - name: Disable pxc strict mode

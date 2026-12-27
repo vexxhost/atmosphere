@@ -1,0 +1,73 @@
+# Copyright (c) 2026 VEXXHOST, Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+# The operator counts only Ready members on the StatefulSet's target revision.
+# Check observedGeneration so Ready from the previous rollout is not accepted.
+- name: Wait for the operator to report the current Percona XtraDB Cluster ready
+  run_once: true
+  kubernetes.core.k8s_info:
+    api_version: pxc.percona.com/v1
+    kind: PerconaXtraDBCluster
+    name: percona-xtradb
+    namespace: openstack
+  register: _keycloak_pxc_cluster
+  vars:
+    _keycloak_pxc: "{{ _keycloak_pxc_cluster.resources[0] }}"
+  retries: 180
+  delay: 5
+  until:
+    - _keycloak_pxc_cluster.resources | default([]) | length == 1
+    - _keycloak_pxc.status.observedGeneration | default(0) == _keycloak_pxc.metadata.generation
+    - _keycloak_pxc.status.state | default('') == 'ready'
+    - _keycloak_pxc.spec.pxc.size | int > 0
+    - _keycloak_pxc.status.pxc.ready | default(0) | int == _keycloak_pxc.spec.pxc.size | int
+
+- name: Wait for all Percona XtraDB Cluster pods to be ready
+  run_once: true
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: openstack
+    label_selectors:
+      - app.kubernetes.io/component=pxc
+      - app.kubernetes.io/instance=percona-xtradb
+  register: _pxc_pods
+  vars:
+    _keycloak_pxc_size: "{{ _keycloak_pxc_cluster.resources[0].spec.pxc.size | int }}"
+  retries: 60
+  delay: 5
+  until:
+    - _pxc_pods.resources | default([]) | length == _keycloak_pxc_size | int
+    - _pxc_pods.resources | selectattr('metadata.deletionTimestamp', 'defined') | list | length == 0
+    - _pxc_pods.resources | selectattr('status.podIP', 'defined') | list | length == _keycloak_pxc_size | int
+    - >-
+      _pxc_pods.resources | map(attribute='status.conditions', default=[]) | flatten
+      | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True')
+      | list | length == _keycloak_pxc_size | int
+
+# A donor can pass the Kubernetes readiness probe without being Synced.
+- name: Wait for every Percona XtraDB Cluster member to be synced
+  run_once: true
+  community.mysql.mysql_query:
+    login_host: "{{ item.status.podIP }}"
+    login_user: root
+    login_password: "{{ openstack_helm_endpoints.oslo_db.auth.admin.password }}"
+    connect_timeout: 5
+    query: >-
+      SHOW GLOBAL STATUS WHERE Variable_name IN
+      ('wsrep_cluster_status', 'wsrep_local_state_comment', 'wsrep_cluster_size')
+  changed_when: false
+  loop: "{{ _pxc_pods.resources }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  register: _keycloak_pxc_member
+  vars:
+    _keycloak_wsrep: >-
+      {{ _keycloak_pxc_member.query_result[0] | default([])
+         | items2dict(key_name='Variable_name', value_name='Value') }}
+  retries: 24
+  delay: 5
+  until:
+    - _keycloak_pxc_member is succeeded
+    - _keycloak_wsrep.wsrep_cluster_status | default('') == 'Primary'
+    - _keycloak_wsrep.wsrep_local_state_comment | default('') == 'Synced'
+    - _keycloak_wsrep.wsrep_cluster_size | default(0) | int == _keycloak_pxc_cluster.resources[0].spec.pxc.size | int
