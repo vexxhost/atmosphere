@@ -1,0 +1,17 @@
+---
+features:
+  - |
+    Upgraded RabbitMQ from ``4.2.9-management`` to ``4.4.1-management``
+    (Erlang/OTP 29 + OpenSSL 3.5.9) with ``cert-manager`` TLS enabled on port
+    ``5671`` (AMQPS), enabling hybrid post-quantum ``X25519MLKEM768`` key
+    exchange by default.
+upgrade:
+  - |
+    Before upgrading an existing RabbitMQ cluster to 4.3 or later,
+    ``roles/rabbitmq`` enables and verifies the ``khepri_db`` metadata store
+    feature flag while the cluster is still running the previous release.
+    Non-TLS listeners (``5672``, ``15672``, ``15692``) remain enabled by
+    default (``rabbitmq_tls_disable_non_tls_listeners: false``) so existing
+    OpenStack deployments upgrade without breaking clients. Set
+    ``rabbitmq_tls_disable_non_tls_listeners`` to ``true`` once all clients,
+    ``rabbit_init`` jobs, and Prometheus scrapers use TLS.
