@@ -23,6 +23,45 @@ _loki_default_alert_rules:
               severity: critical
             annotations:
               summary: Nova Cell is not responding. It can cause port deletion in CAPI.
+      - name: octavia-health-manager
+        interval: 30s
+        rules:
+          - alert: OctaviaHeartbeatUpdatesSkipped
+            expr: >-
+              sum by (pod_namespace) (count_over_time(
+                {pod_name=~"octavia-health-manager-.+", container_name="octavia-health-manager"}
+                |= "Skipping health update" [2m]
+              )) >= 3
+            labels:
+              severity: P3
+            annotations:
+              summary: 'Octavia: missed health updates can trigger unnecessary failover'
+              description: !unsafe 'Health managers logged {{ $value }} skipped updates in two minutes (threshold 3). Normally none are skipped.'
+              runbook_url: https://vexxhost.github.io/atmosphere/admin/monitoring.html#octaviaheartbeatupdatesskipped
+          - alert: OctaviaStaleAmphoraSelected
+            expr: >-
+              sum by (pod_namespace) (count_over_time(
+                {pod_name=~"octavia-health-manager-.+", container_name="octavia-health-manager"}
+                |= "Stale amphora's id is:" [2m]
+              )) > 0
+            labels:
+              severity: P5
+            annotations:
+              summary: 'Octavia: health manager selected a stale amphora for failover'
+              description: !unsafe 'Health managers logged {{ $value }} selections in two minutes (normally zero). Selection does not confirm completion or an outage.'
+              runbook_url: https://vexxhost.github.io/atmosphere/admin/monitoring.html#octaviastaleamphoraselected
+          - alert: OctaviaFailoverStopped
+            expr: >-
+              sum by (pod_namespace) (count_over_time(
+                {pod_name=~"octavia-health-manager-.+", container_name="octavia-health-manager"}
+                |= "Stale amphora count reached the threshold" |= "FAILOVER_STOPPED" [2m]
+              )) > 0
+            labels:
+              severity: P3
+            annotations:
+              summary: 'Octavia: the circuit breaker suspended automatic failover'
+              description: !unsafe 'Health managers logged {{ $value }} circuit breaker messages in two minutes (normally zero). Check for appliances still awaiting recovery.'
+              runbook_url: https://vexxhost.github.io/atmosphere/admin/monitoring.html#octaviafailoverstopped
 
 _loki_helm_values:
   deploymentMode: SingleBinary

@@ -124,7 +124,7 @@ func TestLokiChartRendersCombinedAlertRulesConfigMap(t *testing.T) {
 `, "{{", "{{ `{{` }}")
 
 	cmObj["data"] = map[string]any{
-		"loki-alerting-rules.yaml": string(defaultYAML),
+		"loki-alerting-rules.yaml": strings.ReplaceAll(string(defaultYAML), "{{", "{{ `{{` }}"),
 		"custom-rules.yaml":        customRuleYAML,
 	}
 
@@ -152,6 +152,19 @@ func TestLokiChartRendersCombinedAlertRulesConfigMap(t *testing.T) {
 	var defaultParsed Ruleset
 	require.NoError(t, yaml.Unmarshal([]byte(cm.Data["loki-alerting-rules.yaml"]), &defaultParsed))
 	assert.Equal(t, "NovaCellNotResponding", defaultParsed.Groups[0].Rules[0]["alert"])
+	var octaviaRules []map[string]any
+	for _, group := range defaultParsed.Groups {
+		if group.Name == "octavia-health-manager" {
+			octaviaRules = group.Rules
+		}
+	}
+	require.Len(t, octaviaRules, 3)
+	for _, rule := range octaviaRules {
+		assert.Contains(t, rule["expr"], "sum by (pod_namespace)")
+		annotations := rule["annotations"].(map[string]any)
+		assert.Contains(t, annotations["description"], "{{ $value }}")
+		assert.Contains(t, annotations["runbook_url"], "#"+strings.ToLower(rule["alert"].(string)))
+	}
 
 	var customParsed Ruleset
 	require.NoError(t, yaml.Unmarshal([]byte(cm.Data["custom-rules.yaml"]), &customParsed))
