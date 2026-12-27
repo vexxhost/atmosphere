@@ -1,27 +1,14 @@
 # Copyright (c) 2026 VEXXHOST, Inc.
 # SPDX-License-Identifier: Apache-2.0
 
----
-- name: Install Trident without an ONTAP array
-  hosts: localhost
-  connection: local
+- name: Verify Trident CSI deployment
+  hosts: controllers
+  become: true
   vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-    csi_driver: trident
-    trident_csi_namespace: trident-smoke
-    trident_csi_helm_chart_path: "{{ playbook_dir }}/../../charts/trident-operator/"
-    trident_csi_helm_chart_ref: "{{ lookup('env', 'RUNNER_TEMP') | default('/tmp', true) }}/trident-operator-chart"
-    trident_csi_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default(lookup('env', 'HOME') ~ '/.kube/config', true) }}"
-    trident_csi_storage_driver: ontap-nas
-    trident_csi_access_protocol: nfs
-    trident_csi_management_lif: 192.0.2.10
-    trident_csi_username: smoke-test
-    trident_csi_password: smoke-test
-    trident_csi_configure_san: false
-    trident_csi_prepare_hosts: false
-    trident_csi_wait_for_backend: false
+    trident_csi_kubeconfig: "{{ kubeconfig_path | default('/etc/kubernetes/admin.conf') }}"
+    trident_csi_backend_config_name: "{{ trident_csi_storage_driver }}"
   roles:
-    - vexxhost.atmosphere.trident_csi
+    - role: vexxhost.atmosphere.defaults
   tasks:
     - name: Read Trident controller pods
       kubernetes.core.k8s_info:
