@@ -19,12 +19,6 @@ endpoint return HTTP 503. Kubernetes removes the pod from service after
 its readiness probe fails the configured number of times. Remove the file
 to let the pod receive traffic again.
 
-.. warning::
-
-   Cinder, Glance, Heat, Neutron and Nova also use this endpoint for
-   liveness. Leaving the file in place can cause repeated container
-   restarts because the file survives a restart within the same pod.
-
 ********************************
 Evacuating Nodes for Maintenance
 ********************************
