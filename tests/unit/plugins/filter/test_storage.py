@@ -1414,9 +1414,17 @@ class TestStorageToServiceImageDiskFormat:
             storage_to_service_image_disk_format(cinder_storage, disk_formats) == "raw"
         )
 
+    def test_prefers_default_cinder_over_available_rbd(self, cinder_storage):
+        cinder_storage["images"]["backends"].update(
+            DEFAULT_STORAGE["images"]["backends"]
+        )
+        assert (
+            storage_to_service_image_disk_format(cinder_storage, "qcow2,raw") == "raw"
+        )
+
     def test_does_not_fall_back_to_qcow2_with_cinder(self, cinder_storage):
         with pytest.raises(
-            AnsibleFilterError, match="manila_image_url and manila_image_disk_format"
+            AnsibleFilterError, match="must allow raw for the default service image"
         ):
             storage_to_service_image_disk_format(cinder_storage, "qcow2")
 
@@ -1439,7 +1447,8 @@ class TestStorageToServiceImageDiskFormat:
     @pytest.mark.parametrize("disk_formats", ["iso", "", []])
     def test_rejects_an_allowlist_without_a_compatible_default(self, disk_formats):
         with pytest.raises(
-            AnsibleFilterError, match="manila_image_url and manila_image_disk_format"
+            AnsibleFilterError,
+            match="must allow qcow2 or raw for the default service image",
         ):
             storage_to_service_image_disk_format(DEFAULT_STORAGE, disk_formats)
 

@@ -491,7 +491,9 @@ Manila service image format
 When the default image backend is Cinder, Atmosphere selects ``raw`` for the
 Manila service image if Glance permits it. Other backends prefer ``qcow2``
 and fall back to ``raw`` if Glance excludes ``qcow2``. The upload role converts
-the source image when necessary.
+the source image when necessary. An explicit ``manila_image_disk_format``
+overrides this selection. Changing only the format does not replace an
+existing image with the same source URL and ETag.
 
 If Glance allows no compatible default, allow one in
 ``glance_helm_values.conf.glance.image_format.disk_formats`` or set

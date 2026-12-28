@@ -991,7 +991,7 @@ def _glance_disk_formats(disk_formats: Any) -> set[str]:
 
 
 def storage_to_service_image_disk_format(raw: Any, disk_formats: Any = None) -> str:
-    """Choose a service-image disk format allowed by Glance and its store."""
+    """Prefer qcow2 for service images, but select only raw for Cinder."""
 
     allowed_formats = _glance_disk_formats(disk_formats)
     storage = _parse(raw)
@@ -1008,10 +1008,9 @@ def storage_to_service_image_disk_format(raw: Any, disk_formats: Any = None) -> 
 
     required = " or ".join(candidates)
     raise AnsibleFilterError(
-        f"Glance disk_formats must allow {required} for the default Manila "
-        "service image. Allow a compatible format or set manila_image_url and "
-        "manila_image_disk_format explicitly to an image and format supported "
-        "by Glance and its default backend."
+        f"Glance disk_formats must allow {required} for the default service "
+        "image. Allow a compatible format or override the service's image URL "
+        "and disk format with values supported by Glance and its default backend."
     )
 
 
