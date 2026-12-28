@@ -19,6 +19,22 @@ _memcached_helm_values:
   pod:
     labels:
       include_app_kubernetes_io: false
+    resources:
+      enabled: true
+      memcached:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      prometheus_memcached_exporter:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: null
+          memory: 128Mi
   monitoring:
     prometheus:
       enabled: true

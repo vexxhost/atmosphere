@@ -17,5 +17,22 @@ _openvswitch_helm_values:
   pod:
     labels:
       include_app_kubernetes_io: false
+    resources:
+      enabled: true
+      ovs:
+        db:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            cpu: null
+            memory: 1Gi
+        vswitchd:
+          requests:
+            cpu: 50m
+            memory: 640Mi
+          limits:
+            cpu: null
+            memory: 2Gi
   images:
     tags: "{{ atmosphere_images | vexxhost.atmosphere.openstack_helm_image_tags('openvswitch') }}"

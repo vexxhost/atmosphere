@@ -31,6 +31,18 @@ _horizon_helm_values:
           fsGroup: 42424
     replicas:
       server: 3
+    autoscaling:
+      server:
+        enabled: true
+    resources:
+      enabled: true
+      server:
+        requests:
+          cpu: 150m
+          memory: 640Mi
+        limits:
+          cpu: null
+          memory: 2Gi
   conf:
     horizon:
       local_settings_d:

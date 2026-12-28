@@ -27,13 +27,145 @@ __neutron_helm_values:
       rpc_server: 3
       periodic_worker: 1
       ovn_maintenance_worker: 1
+    autoscaling:
+      server:
+        enabled: true
+      rpc_server:
+        enabled: true
+    resources:
+      enabled: true
+      server:
+        requests:
+          cpu: 200m
+          memory: 768Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      rpc_server:
+        requests:
+          cpu: 100m
+          memory: 384Mi
+        limits:
+          memory: 2Gi
+      periodic_worker:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      ovn_maintenance_worker:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      ironic_agent:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      netns_cleanup_cron:
+        requests:
+          cpu: 25m
+          memory: 64Mi
+        limits:
+          cpu: null
+          memory: 256Mi
+      agent:
+        dhcp:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: null
+            memory: 1536Mi
+        l3:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: null
+            memory: 1536Mi
+        lb:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: null
+            memory: 1536Mi
+        metadata:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: null
+            memory: 1536Mi
+        ovn:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            memory: 1536Mi
+        ovn_metadata:
+          requests:
+            cpu: 50m
+            memory: 512Mi
+          limits:
+            cpu: null
+            memory: 2Gi
+        ovn_vpn:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: null
+            memory: 1536Mi
+        ovs:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: null
+            memory: 1536Mi
+        sriov:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: null
+            memory: 1Gi
+        l2gw:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: null
+            memory: 1Gi
+        bagpipe_bgp:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: null
+            memory: 1Gi
+        bgp_dragent:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: null
+            memory: 1Gi
   conf:
     neutron:
       DEFAULT:
-        api_workers: 8
+        api_workers: 4
         dhcp_agents_per_network: 3
         log_config_append: null
-        rpc_workers: 8
+        rpc_workers: 4
         rpc_response_timeout: 600
         service_plugins: qos,router,segments,trunk,vpnaas,taas,tapmirror
         external_dns_driver: "{{ _neutron_external_dns_driver | default(omit) }}"

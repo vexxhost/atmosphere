@@ -48,6 +48,48 @@ _designate_helm_values:
       producer: 1
       sink: 3
       worker: 3
+    autoscaling:
+      api:
+        enabled: true
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      central:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          memory: 1536Mi
+      mdns:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 1Gi
+      producer:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 1Gi
+      sink:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 1Gi
+      worker:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          memory: 1536Mi
   manifests:
     ingress_api: false
     service_ingress_api: false

@@ -42,12 +42,22 @@ _percona_xtradb_cluster_spec:
         ports:
           - name: metrics
             containerPort: 9104
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
         readinessProbe:
           httpGet:
             port: metrics
             path: /
     nodeSelector:
       openstack-control-plane: enabled
+    resources:
+      requests:
+        cpu: 250m
+        memory: 2Gi
     livenessProbes:
       timeoutSeconds: 60
       failureThreshold: 100
@@ -62,6 +72,12 @@ _percona_xtradb_cluster_spec:
     image: "{{ atmosphere_images['percona_xtradb_cluster_haproxy'] | vexxhost.kubernetes.docker_image('ref') }}"
     nodeSelector:
       openstack-control-plane: enabled
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 512Mi
     # NOTE(fitbeard): The actual default configuration file can be found here:
     # https://github.com/percona/percona-docker/blob/pxc-operator-1.19.0/haproxy/dockerdir/etc/haproxy/haproxy-global.cfg
     # Should be aligned with upstream example when bumping chart version

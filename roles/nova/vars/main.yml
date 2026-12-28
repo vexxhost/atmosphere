@@ -48,6 +48,88 @@ _nova_helm_values:
       scheduler: 3
       novncproxy: 3
       spiceproxy: 3
+    autoscaling:
+      osapi:
+        enabled: true
+      api_metadata:
+        enabled: true
+      conductor:
+        enabled: true
+      scheduler:
+        enabled: true
+      novncproxy:
+        enabled: true
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 200m
+          memory: 640Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      api_metadata:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      conductor:
+        requests:
+          cpu: 250m
+          memory: 384Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      scheduler:
+        requests:
+          cpu: 250m
+          memory: 384Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      novncproxy:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      spiceproxy:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      serialproxy:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 1Gi
+      compute:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      compute_ironic:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      ssh:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: null
+          memory: 256Mi
   conf:
     nova:
       DEFAULT:
@@ -57,8 +139,8 @@ _nova_helm_values:
         ram_allocation_ratio: 0.9
         disk_allocation_ratio: 3.0
         resume_guests_state_on_host_boot: true
-        osapi_compute_workers: 8
-        metadata_workers: 8
+        osapi_compute_workers: 4
+        metadata_workers: 4
       api:
         list_records_by_skipping_down_cells: false
       barbican:
@@ -66,7 +148,7 @@ _nova_helm_values:
       cache:
         backend: oslo_cache.memcache_pool
       conductor:
-        workers: 8
+        workers: 4
       compute:
         consecutive_build_service_disable_threshold: 0
       cors:
@@ -114,7 +196,7 @@ _nova_helm_values:
         helper_command: sudo nova-rootwrap /etc/nova/rootwrap.conf privsep-helper --config-file /etc/nova/nova.conf
       scheduler:
         max_attempts: 3
-        workers: 8
+        workers: 4
         discover_hosts_in_cells_interval: 30
       vnc:
         auth_schemes: vencrypt,none

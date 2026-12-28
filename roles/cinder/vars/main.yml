@@ -22,6 +22,40 @@ __cinder_helm_values:
     replicas:
       api: 3
       scheduler: 3
+    autoscaling:
+      api:
+        enabled: true
+      scheduler:
+        enabled: true
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 640Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      scheduler:
+        requests:
+          cpu: 50m
+          memory: 192Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      volume:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 4Gi
+      backup:
+        requests:
+          cpu: 50m
+          memory: 192Mi
+        limits:
+          memory: 2Gi
     mounts:
       cinder_volume:
         cinder_volume:
@@ -50,7 +84,7 @@ __cinder_helm_values:
         os_region_name: "{{ openstack_helm_endpoints['identity']['auth']['cinder']['region_name'] }}"
         volume_usage_audit_period: hour
         volume_name_template: volume-%s
-        osapi_volume_workers: 8
+        osapi_volume_workers: 4
       barbican:
         barbican_endpoint_type: internal
       cors:

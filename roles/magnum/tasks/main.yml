@@ -54,6 +54,12 @@
         - name: magnum-cluster-api-proxy
           command: ["magnum-cluster-api-proxy"]
           image: "{{ atmosphere_images['magnum_cluster_api_proxy'] | vexxhost.kubernetes.docker_image('ref') }}"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
           securityContext:
             privileged: true
             readOnlyRootFilesystem: true

@@ -1,0 +1,11 @@
+---
+features:
+  - |
+    Enable Kubernetes ``HorizontalPodAutoscaler`` and container CPU and memory
+    resource requests and memory limits across all OpenStack control-plane
+    services by default, opting into Kubernetes Metrics Server automatically.
+    HPA-managed services default to ``minReplicas: 2`` for production high
+    availability and scale horizontally under load while staying within
+    database and Memcached connection budgets. uWSGI-backed API services also
+    enable ``uwsgi-shutdown-manager`` for zero-drop graceful scale-down and
+    rolling updates.

@@ -22,6 +22,46 @@ _staffeln_helm_values:
     replicas:
       api: 3
       conductor: 3
+    autoscaling:
+      api:
+        enabled: true
+      conductor:
+        enabled: true
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 192Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      conductor:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      jobs:
+        bootstrap:
+          limits:
+            cpu: null
+        db_init:
+          limits:
+            cpu: null
+        db_sync:
+          limits:
+            cpu: null
+        db_drop:
+          limits:
+            cpu: null
+        tests:
+          limits:
+            cpu: null
+        image_repo_sync:
+          limits:
+            cpu: null
   conf:
     staffeln:
       conductor:

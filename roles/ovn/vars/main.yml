@@ -61,6 +61,62 @@ _ovn_helm_values:
       ovn_ovsdb_nb: 3
       ovn_ovsdb_sb: 3
       ovn_northd: 3
+    resources:
+      enabled: true
+      ovn_ovsdb_nb:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      ovn_ovsdb_sb:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      ovn_northd:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      ovn_controller:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 2Gi
+      ovn_logging_parser:
+        requests:
+          cpu: 25m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 512Mi
+      vector:
+        requests:
+          cpu: 25m
+          memory: 64Mi
+        limits:
+          cpu: null
+          memory: 512Mi
+      ovn_bgp_agent:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
+      frr:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
     sidecars:
       ovn_logging_parser: "{{ ovn_network_logging_parser_enabled }}"
       vector: "{{ ovn_network_logging_parser_enabled }}"

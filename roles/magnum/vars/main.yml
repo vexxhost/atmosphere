@@ -91,6 +91,27 @@ _magnum_helm_values:
     replicas:
       api: 3
       conductor: 3
+    autoscaling:
+      api:
+        enabled: true
+      conductor:
+        enabled: true
+    resources:
+      enabled: true
+      api:
+        requests:
+          cpu: 100m
+          memory: 384Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
+      conductor:
+        requests:
+          cpu: 100m
+          memory: 384Mi
+        limits:
+          cpu: null
+          memory: 1536Mi
     mounts:
       magnum_conductor:
         magnum_conductor:

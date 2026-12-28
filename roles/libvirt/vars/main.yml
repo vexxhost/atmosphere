@@ -38,6 +38,22 @@ _libvirt_helm_values:
   pod:
     labels:
       include_app_kubernetes_io: false
+    resources:
+      enabled: true
+      libvirt:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: null
+          memory: 1Gi
+      libvirt_exporter:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: null
+          memory: 256Mi
     sidecars:
       libvirt_exporter:
         enabled: true
