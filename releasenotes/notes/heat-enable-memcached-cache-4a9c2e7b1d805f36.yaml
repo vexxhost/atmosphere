@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Updated the Heat Helm chart to enable ``oslo.cache`` with the
+    ``dogpile.cache.memcached`` backend populated from ``endpoints.oslo_cache``,
+    activating Heat's ``resource_finder_cache``, ``constraint_validation_cache``,
+    and ``service_extension_cache`` to avoid redundant OpenStack API lookups
+    (such as ``GET /v2.1/flavors``) during parallel stack operations.
