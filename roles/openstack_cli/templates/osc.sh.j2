@@ -1,5 +1,12 @@
 #!/bin/bash
 
+openstack_env=()
+while IFS= read -r env_name; do
+    if [[ $env_name == OS_* ]]; then
+        openstack_env+=(--env "$env_name")
+    fi
+done < <(compgen -e)
+
 exec nerdctl run --rm --network host \
     --volume "$PWD":/opt --volume /tmp:/tmp \
     --volume /etc/openstack:/etc/openstack:ro \
@@ -11,5 +18,5 @@ exec nerdctl run --rm --network host \
     --volume {{ '/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro' if ansible_facts['os_family']
     in ['Debian'] else '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem:/etc/ssl/certs/ca-certificates.crt:ro' }} \
 {% endif %}
-    --env-file <(env | grep OS_) \
+    "${openstack_env[@]}" \
     {{ atmosphere_images['openstack_cli'] }} "$@"
