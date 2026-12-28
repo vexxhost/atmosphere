@@ -77,6 +77,13 @@ _kube_prometheus_stack_helm_values:
           target_matchers:
             - alertname = "CoreDNSLowErrorBudgetBurn"
         - source_matchers:
+            - alertname = "OpenvSwitchContainerRestarted"
+          target_matchers:
+            - alertname = "OVNControllerContainerRestarted"
+          equal:
+            - namespace
+            - node
+        - source_matchers:
             - alertname = "SmartctlDiskUnhealthy"
           target_matchers:
             - alertname =~ "SmartctlDisk(CriticalWarning|AvailableSpareLow|WearoutCritical|WearoutWarning|PendingSectorsGrowing|UncorrectableSectorsGrowing|MediaErrorsGrowing|ReallocatedSectorsGrowing|TemperatureHigh|SelfTestFailed|AttributeFailing|ScsiUncorrectedErrors|ScsiGrownDefectsGrowing)"

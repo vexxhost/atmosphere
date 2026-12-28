@@ -1718,6 +1718,174 @@ hours to establish a baseline and determine whether capacity work is needed.
    automatically maintained control-plane bindings.
 
 
+``OpenvSwitchContainerRestarted``
+=================================
+
+This alert fires when the ``openvswitch-db`` or ``openvswitch-vswitchd``
+container restarts and its pod still exists two minutes later. One restart is
+enough, even if the container recovers. Traffic through the node may stop while
+Open vSwitch is down, and on a gateway node routers can fail over to another
+node. The ``node`` label names the affected host.
+
+The alert clears about five minutes after the last restart, so a cleared alert
+doesn't mean that the cause is gone. The alert can miss a restart that happens
+before the first scrape of a new pod or while ``kube-state-metrics`` is down or
+moves to a new pod.
+
+**Planned rollouts and maintenance**
+
+- During a rollout, the new pod starts while the old pod still runs, and stops
+  the old processes to take over from them. This restarts the containers in the
+  old pod, so that pod is no longer ready and Kubernetes deletes it. The alert
+  stays silent when the old pod is deleted within two minutes.
+- If the alert names the new pod, a container in that pod restarted after the
+  rollout started it. Check the logs of that container.
+- If the alert names the old pod, Kubernetes hasn't deleted that pod. Check the
+  deletion status of the pod, the kubelet on the node, and the Kubernetes
+  controller manager.
+- Rebooting a node restarts the containers in its existing pods, so the alert
+  fires. Silence it for that node before planned maintenance.
+
+**Likely Root Causes**
+
+- The liveness probe failed because Open vSwitch stalled, for example under a
+  burst of new connections
+- The container ran out of memory
+- ``ovs-vswitchd`` or ``ovsdb-server`` crashed
+- The node rebooted
+
+**Diagnostic and Remediation Steps**
+
+1. Use the ``node``, ``pod``, and ``container`` alert labels to find out why
+   the container stopped. Look for ``OOMKilled``, the exit code, and liveness
+   probe failures:
+
+   .. code-block:: console
+
+     kubectl -n openstack describe pod <pod>
+     kubectl -n openstack get events --field-selector involvedObject.name=<pod>
+
+2. Read the logs from before the restart:
+
+   .. code-block:: console
+
+     kubectl -n openstack logs <pod> -c <container> --previous --tail=200
+
+3. Confirm that both containers are ready and that Open vSwitch responds:
+
+   .. code-block:: console
+
+     kubectl -n openstack get pods -o wide --field-selector spec.nodeName=<node>
+     kubectl -n openstack exec <pod> -c openvswitch-vswitchd -- ovs-vsctl show
+
+   This alert suppresses ``OVNControllerContainerRestarted`` for the same node,
+   so also check the restart count of the ``ovn-controller`` pod.
+
+4. Check for lost packets and overloaded flow handling. A growing ``lost``
+   counter means that Open vSwitch lost packets before processing them:
+
+   .. code-block:: console
+
+     kubectl -n openstack exec <pod> -c openvswitch-vswitchd -- ovs-appctl dpctl/show
+     kubectl -n openstack exec <pod> -c openvswitch-vswitchd -- ovs-appctl upcall/show
+
+5. If the node is a gateway, check that its routers are active on a healthy
+   node and that floating IP addresses respond. With OVN, list the gateway
+   port bindings:
+
+   .. code-block:: console
+
+     kubectl -n openstack exec ovn-ovsdb-sb-0 -- \
+       ovn-sbctl --no-leader-only find Port_Binding type=chassisredirect
+
+   With the Open vSwitch backend, list the agents that host the router:
+
+   .. code-block:: console
+
+     openstack network agent list --router <router-id> --long
+
+6. If a container keeps restarting on a gateway node, move the routers to
+   another node before you investigate further.
+
+7. If the container ran out of memory, check whether it has a memory limit. If
+   it does, raise the limit. If it doesn't, which is the default, check the
+   node for memory pressure.
+
+``OVNControllerContainerRestarted``
+===================================
+
+This alert fires when the ``controller`` container of an ``ovn-controller`` pod
+restarts and the pod still exists two minutes later. One restart is enough, even
+if the container recovers. While the container is down, the node doesn't apply
+network changes such as new ports or security group rules, and on a gateway
+node routers can fail over to another node. The ``node`` label names the
+affected host. Restarts of the logging containers in the same pod don't
+trigger this alert.
+
+While ``OpenvSwitchContainerRestarted`` fires for the same node, Alertmanager
+suppresses this alert.
+
+The alert clears about five minutes after the last restart, so a cleared alert
+doesn't mean that the cause is gone. The alert can miss a restart that happens
+before the first scrape of a new pod or while ``kube-state-metrics`` is down or
+moves to a new pod.
+
+**Planned rollouts and maintenance**
+
+- A rollout deletes the old pod and then creates a new one with a restart count
+  of 0, so replacing the pod doesn't trigger this alert. If the alert fires
+  during a rollout, the container in the new pod restarted. Check its logs.
+- Rebooting a node restarts the containers in its existing pods, so the alert
+  fires. Silence it for that node before planned maintenance.
+
+**Likely Root Causes**
+
+- ``ovn-controller`` crashed or exited with an error
+- The container ran out of memory
+- Open vSwitch on the same node is unavailable
+- The node rebooted
+
+**Diagnostic and Remediation Steps**
+
+1. Check whether ``OpenvSwitchContainerRestarted`` also fired for the same
+   ``node``. If it did, follow that runbook first.
+
+2. Use the ``node`` and ``pod`` alert labels to find out why the container
+   stopped. Look for ``OOMKilled`` and the exit code:
+
+   .. code-block:: console
+
+     kubectl -n openstack describe pod <pod>
+
+3. Read the logs from before the restart:
+
+   .. code-block:: console
+
+     kubectl -n openstack logs <pod> -c controller --previous --tail=200
+
+4. Confirm that ``ovn-controller`` is connected to the OVN Southbound database.
+   The command prints ``connected`` when the connection works:
+
+   .. code-block:: console
+
+     kubectl -n openstack exec <pod> -c controller -- \
+       ovn-appctl -t ovn-controller connection-status
+
+5. If the node is a gateway, check which node hosts each gateway port and that
+   floating IP addresses respond:
+
+   .. code-block:: console
+
+     kubectl -n openstack exec ovn-ovsdb-sb-0 -- \
+       ovn-sbctl --no-leader-only find Port_Binding type=chassisredirect
+
+6. If the container isn't connected, check that the ``ovn-ovsdb-sb`` pods are
+   ready and reachable from the node.
+
+7. If the container ran out of memory, check whether it has a memory limit. If
+   it does, raise the limit. If it doesn't, which is the default, check the
+   node for memory pressure.
+
 ``SmartctlDiskAttributeFailing``
 =================================
 
