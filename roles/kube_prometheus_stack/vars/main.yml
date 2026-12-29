@@ -118,6 +118,24 @@ _kube_prometheus_stack_helm_values:
           equal:
             - instance
             - device
+        - source_matchers:
+            - alertname = "CinderAgentGroupDown"
+          target_matchers:
+            - alertname = "CinderAgentDown"
+          equal:
+            - exported_service
+        - source_matchers:
+            - alertname = "NeutronAgentGroupDown"
+          target_matchers:
+            - alertname = "NeutronAgentDown"
+          equal:
+            - exported_service
+        - source_matchers:
+            - alertname = "NovaServiceGroupDown"
+          target_matchers:
+            - alertname = "NovaServiceDown"
+          equal:
+            - exported_service
       route:
         group_by:
           - alertname

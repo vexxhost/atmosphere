@@ -1,0 +1,14 @@
+---
+fixes:
+  - |
+    Fixes ``CinderAgentGroupDown`` and ``NeutronAgentGroupDown`` firing on
+    single-replica flaps instead of full group outages, and restores the
+    missing comma in ``roles/kube_prometheus_stack/files/jsonnet/openstack.libsonnet``
+    that caused ``NeutronAgentGroupDown`` to be merged into
+    ``NeutronNetworkOutOfIPs`` during Jsonnet compilation.
+  - |
+    Filters OpenStack agent and service alerts by ``adminState`` across Cinder,
+    Neutron (matching both ``up`` and ``enabled`` for compatibility with
+    ``openstack-exporter`` and ``openstack-database-exporter``), and Nova, adds
+    Alertmanager inhibition rules so group-down alerts suppress per-agent down
+    alerts for the same service, and updates alert annotations and runbooks.
