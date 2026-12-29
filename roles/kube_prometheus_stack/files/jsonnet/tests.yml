@@ -65,44 +65,326 @@ tests:
               summary: "[4cf895c9-c3d1-489e-b02e-59b5c8976809] Network running out of IPs"
               description: "The network 4cf895c9-c3d1-489e-b02e-59b5c8976809 is currently at 98.81422924901186% utilization.  If the IP addresses run out, it will impact the provisioning of new ports."
 
+  # CinderAgent* - all enabled agents up
   - interval: 1m
     input_series:
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-6txcp",id="2586db0d-54f2-4f86-9592-dfd780e08a24",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_cinder_agent_state{adminState="enabled",disabledReason="",exported_service="cinder-scheduler",hostname="ctl-1",zone="nova"}'
         values: '1x30'
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-l5r9p",id="468f47b0-3341-4930-a854-fe19b586da38",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_cinder_agent_state{adminState="enabled",disabledReason="",exported_service="cinder-scheduler",hostname="ctl-2",zone="nova"}'
         values: '1x30'
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-t64dr",id="851580a2-0950-49ea-8a4f-37170bbed6ef",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_cinder_agent_state{adminState="enabled",disabledReason="",exported_service="cinder-scheduler",hostname="ctl-3",zone="nova"}'
         values: '1x30'
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-6c78774ff8-8lr6r",id="25da15ac-497a-4b9d-9c57-ec78c172fae6",service="nova-conductor",zone="internal"}'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: CinderAgentDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CinderAgentGroupDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CinderAgentDisabled
+        exp_alerts: []
+
+  # CinderAgent* - 1 of 3 enabled down: only P3 CinderAgentDown fires, NO P2 CinderAgentGroupDown
+  - interval: 1m
+    input_series:
+      - series: 'openstack_cinder_agent_state{adminState="enabled",disabledReason="",exported_service="cinder-scheduler",hostname="ctl-1",zone="nova"}'
+        values: '1x30'
+      - series: 'openstack_cinder_agent_state{adminState="enabled",disabledReason="",exported_service="cinder-scheduler",hostname="ctl-2",zone="nova"}'
         values: '0x30'
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-6c78774ff8-xz4cv",id="8ac2fe99-a601-4a72-9ef7-2cd401db3aee",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_cinder_agent_state{adminState="enabled",disabledReason="",exported_service="cinder-scheduler",hostname="ctl-3",zone="nova"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CinderAgentGroupDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CinderAgentGroupDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CinderAgentDown
+        exp_alerts:
+          - exp_labels:
+              adminState: enabled
+              exported_service: cinder-scheduler
+              hostname: ctl-2
+              severity: P3
+              zone: nova
+            exp_annotations:
+              summary: "Cinder: agent down on ctl-2"
+              description: "The enabled cinder-scheduler agent on ctl-2 has reported openstack_cinder_agent_state=0 for more than 15 minutes. Normal behavior is 1 (up) for all enabled agents."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#cinderagentdown"
+
+  # CinderAgentGroupDown - all enabled down fires P2; disabled-up does not mask outage
+  - interval: 1m
+    input_series:
+      - series: 'openstack_cinder_agent_state{adminState="enabled",disabledReason="",exported_service="cinder-scheduler",hostname="ctl-1",zone="nova"}'
+        values: '0x30'
+      - series: 'openstack_cinder_agent_state{adminState="enabled",disabledReason="",exported_service="cinder-scheduler",hostname="ctl-2",zone="nova"}'
+        values: '0x30'
+      - series: 'openstack_cinder_agent_state{adminState="disabled",disabledReason="maintenance",exported_service="cinder-scheduler",hostname="ctl-3",zone="nova"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CinderAgentGroupDown
+        exp_alerts:
+          - exp_labels:
+              exported_service: cinder-scheduler
+              severity: P2
+            exp_annotations:
+              summary: "Cinder: all enabled cinder-scheduler agents are down"
+              description: "All enabled instances of cinder-scheduler have reported openstack_cinder_agent_state=0 for more than 5 minutes (max state=0). Normal behavior is at least one enabled instance reporting 1 (up)."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#cinderagentgroupdown"
+
+  # CinderAgentDisabled - disabled agent with value 0 does not trigger Down or GroupDown
+  - interval: 1m
+    input_series:
+      - series: 'openstack_cinder_agent_state{adminState="disabled",disabledReason="maintenance",exported_service="cinder-volume",hostname="stor-1",zone="nova"}'
+        values: '0x1500'
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: CinderAgentDown
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: CinderAgentGroupDown
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: CinderAgentDisabled
+        exp_alerts:
+          - exp_labels:
+              adminState: disabled
+              disabledReason: maintenance
+              exported_service: cinder-volume
+              hostname: stor-1
+              severity: P5
+              zone: nova
+            exp_annotations:
+              summary: "Cinder: agent disabled on stor-1"
+              description: 'The cinder-volume agent on stor-1 has been administratively disabled (adminState=disabled) for more than 24 hours. Normal behavior is for active agents to have adminState="enabled".'
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#cinderagentdisabled"
+
+  # NeutronAgent* - 1 of 3 down (openstack-exporter adminState="up"): NO P2 GroupDown, only P3 Down
+  - interval: 1m
+    input_series:
+      - series: 'openstack_neutron_agent_state{adminState="up",availability_zone="nova",exported_service="neutron-l3-agent",hostname="ctl-1"}'
+        values: '1x30'
+      - series: 'openstack_neutron_agent_state{adminState="up",availability_zone="nova",exported_service="neutron-l3-agent",hostname="ctl-2"}'
+        values: '0x30'
+      - series: 'openstack_neutron_agent_state{adminState="up",availability_zone="nova",exported_service="neutron-l3-agent",hostname="ctl-3"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NeutronAgentGroupDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: NeutronAgentGroupDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: NeutronAgentDown
+        exp_alerts:
+          - exp_labels:
+              adminState: up
+              availability_zone: nova
+              exported_service: neutron-l3-agent
+              hostname: ctl-2
+              severity: P3
+            exp_annotations:
+              summary: "Neutron: agent down on ctl-2"
+              description: "The enabled neutron-l3-agent agent on ctl-2 has reported openstack_neutron_agent_state=0 for more than 15 minutes. Normal behavior is 1 (up) for all enabled agents."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#neutronagentdown"
+
+  # NeutronAgentGroupDown - all enabled down (openstack-exporter adminState="up"); disabled-up does not mask
+  - interval: 1m
+    input_series:
+      - series: 'openstack_neutron_agent_state{adminState="up",availability_zone="nova",exported_service="neutron-l3-agent",hostname="ctl-1"}'
+        values: '0x30'
+      - series: 'openstack_neutron_agent_state{adminState="up",availability_zone="nova",exported_service="neutron-l3-agent",hostname="ctl-2"}'
+        values: '0x30'
+      - series: 'openstack_neutron_agent_state{adminState="down",availability_zone="nova",exported_service="neutron-l3-agent",hostname="ctl-3"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NeutronAgentGroupDown
+        exp_alerts:
+          - exp_labels:
+              exported_service: neutron-l3-agent
+              severity: P2
+            exp_annotations:
+              summary: "Neutron: all enabled neutron-l3-agent agents are down"
+              description: "All enabled instances of neutron-l3-agent have reported openstack_neutron_agent_state=0 for more than 5 minutes (max state=0). Normal behavior is at least one enabled instance reporting 1 (up)."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#neutronagentgroupdown"
+
+  # NeutronAgent* - openstack_database_exporter adminState="enabled"|"disabled" compatibility
+  - interval: 1m
+    input_series:
+      - series: 'openstack_neutron_agent_state{adminState="enabled",exported_service="neutron-dhcp-agent",hostname="ctl-1",zone="nova"}'
+        values: '1x1500'
+      - series: 'openstack_neutron_agent_state{adminState="disabled",exported_service="neutron-dhcp-agent",hostname="ctl-2",zone="nova"}'
+        values: '0x1500'
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: NeutronAgentDown
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: NeutronAgentGroupDown
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: NeutronAgentDisabled
+        exp_alerts:
+          - exp_labels:
+              adminState: disabled
+              exported_service: neutron-dhcp-agent
+              hostname: ctl-2
+              severity: P5
+              zone: nova
+            exp_annotations:
+              summary: "Neutron: agent disabled on ctl-2"
+              description: 'The neutron-dhcp-agent agent on ctl-2 has been administratively disabled (adminState=disabled) for more than 24 hours. Normal behavior is for active agents to have adminState="up" or adminState="enabled".'
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#neutronagentdisabled"
+
+  # NeutronAgentGroupDown - all enabled down with openstack_database_exporter adminState="enabled"
+  - interval: 1m
+    input_series:
+      - series: 'openstack_neutron_agent_state{adminState="enabled",exported_service="neutron-dhcp-agent",hostname="ctl-1",zone="nova"}'
+        values: '0x30'
+      - series: 'openstack_neutron_agent_state{adminState="enabled",exported_service="neutron-dhcp-agent",hostname="ctl-2",zone="nova"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NeutronAgentGroupDown
+        exp_alerts:
+          - exp_labels:
+              exported_service: neutron-dhcp-agent
+              severity: P2
+            exp_annotations:
+              summary: "Neutron: all enabled neutron-dhcp-agent agents are down"
+              description: "All enabled instances of neutron-dhcp-agent have reported openstack_neutron_agent_state=0 for more than 5 minutes (max state=0). Normal behavior is at least one enabled instance reporting 1 (up)."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#neutronagentgroupdown"
+
+  # NeutronAgentDisabled - openstack-exporter adminState="down" does not trigger Down or GroupDown
+  - interval: 1m
+    input_series:
+      - series: 'openstack_neutron_agent_state{adminState="down",availability_zone="nova",exported_service="neutron-openvswitch-agent",hostname="cmp-1"}'
+        values: '0x1500'
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: NeutronAgentDown
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: NeutronAgentGroupDown
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: NeutronAgentDisabled
+        exp_alerts:
+          - exp_labels:
+              adminState: down
+              availability_zone: nova
+              exported_service: neutron-openvswitch-agent
+              hostname: cmp-1
+              severity: P5
+            exp_annotations:
+              summary: "Neutron: agent disabled on cmp-1"
+              description: 'The neutron-openvswitch-agent agent on cmp-1 has been administratively disabled (adminState=down) for more than 24 hours. Normal behavior is for active agents to have adminState="up" or adminState="enabled".'
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#neutronagentdisabled"
+
+  - interval: 1m
+    input_series:
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-6txcp",id="2586db0d-54f2-4f86-9592-dfd780e08a24",exported_service="nova-conductor",zone="internal"}'
+        values: '1x30'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-l5r9p",id="468f47b0-3341-4930-a854-fe19b586da38",exported_service="nova-conductor",zone="internal"}'
+        values: '1x30'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-t64dr",id="851580a2-0950-49ea-8a4f-37170bbed6ef",exported_service="nova-conductor",zone="internal"}'
+        values: '1x30'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-6c78774ff8-8lr6r",id="25da15ac-497a-4b9d-9c57-ec78c172fae6",exported_service="nova-conductor",zone="internal"}'
+        values: '0x30'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-6c78774ff8-xz4cv",id="8ac2fe99-a601-4a72-9ef7-2cd401db3aee",exported_service="nova-conductor",zone="internal"}'
         values: '0x30'
     alert_rule_test:
       - eval_time: 5m
         alertname: NovaServiceGroupDown
         exp_alerts: []
+      - eval_time: 15m
+        alertname: NovaServiceGroupDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: NovaServiceDown
+        exp_alerts:
+          - exp_labels:
+              adminState: enabled
+              exported_service: nova-conductor
+              hostname: nova-conductor-6c78774ff8-8lr6r
+              id: 25da15ac-497a-4b9d-9c57-ec78c172fae6
+              severity: P3
+              zone: internal
+            exp_annotations:
+              summary: "Nova: service down on nova-conductor-6c78774ff8-8lr6r"
+              description: "The enabled nova-conductor service on nova-conductor-6c78774ff8-8lr6r has reported openstack_nova_agent_state=0 for more than 15 minutes. Normal behavior is 1 (up) for all enabled services."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#novaservicedown"
+          - exp_labels:
+              adminState: enabled
+              exported_service: nova-conductor
+              hostname: nova-conductor-6c78774ff8-xz4cv
+              id: 8ac2fe99-a601-4a72-9ef7-2cd401db3aee
+              severity: P3
+              zone: internal
+            exp_annotations:
+              summary: "Nova: service down on nova-conductor-6c78774ff8-xz4cv"
+              description: "The enabled nova-conductor service on nova-conductor-6c78774ff8-xz4cv has reported openstack_nova_agent_state=0 for more than 15 minutes. Normal behavior is 1 (up) for all enabled services."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#novaservicedown"
 
   - interval: 1m
     input_series:
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-6txcp",id="2586db0d-54f2-4f86-9592-dfd780e08a24",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-6txcp",id="2586db0d-54f2-4f86-9592-dfd780e08a24",exported_service="nova-conductor",zone="internal"}'
         values: '0x30'
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-l5r9p",id="468f47b0-3341-4930-a854-fe19b586da38",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-l5r9p",id="468f47b0-3341-4930-a854-fe19b586da38",exported_service="nova-conductor",zone="internal"}'
         values: '0x30'
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-t64dr",id="851580a2-0950-49ea-8a4f-37170bbed6ef",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-597bdfc87-t64dr",id="851580a2-0950-49ea-8a4f-37170bbed6ef",exported_service="nova-conductor",zone="internal"}'
         values: '0x30'
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-6c78774ff8-8lr6r",id="25da15ac-497a-4b9d-9c57-ec78c172fae6",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-6c78774ff8-8lr6r",id="25da15ac-497a-4b9d-9c57-ec78c172fae6",exported_service="nova-conductor",zone="internal"}'
         values: '0x30'
-      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-6c78774ff8-xz4cv",id="8ac2fe99-a601-4a72-9ef7-2cd401db3aee",service="nova-conductor",zone="internal"}'
+      - series: 'openstack_nova_agent_state{adminState="enabled",disabledReason="",hostname="nova-conductor-6c78774ff8-xz4cv",id="8ac2fe99-a601-4a72-9ef7-2cd401db3aee",exported_service="nova-conductor",zone="internal"}'
         values: '0x30'
+      - series: 'openstack_nova_agent_state{adminState="disabled",disabledReason="maintenance",hostname="nova-conductor-old",id="00000000-0000-0000-0000-000000000001",exported_service="nova-conductor",zone="internal"}'
+        values: '1x30'
     alert_rule_test:
       - eval_time: 5m
         alertname: NovaServiceGroupDown
         exp_alerts:
           - exp_labels:
+              exported_service: nova-conductor
               severity: P2
             exp_annotations:
-              summary: "Nova service group down"
-              description: "All instances of a specific Nova service have been down for more than 5 minutes."
+              summary: "Nova: all enabled nova-conductor services are down"
+              description: "All enabled instances of nova-conductor have reported openstack_nova_agent_state=0 for more than 5 minutes (max state=0). Normal behavior is at least one enabled instance reporting 1 (up)."
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#novaservicegroupdown"
+
+  # NovaServiceDisabled - disabled service with value 0 (DB exporter) does not trigger Down or GroupDown
+  - interval: 1m
+    input_series:
+      - series: 'openstack_nova_agent_state{adminState="disabled",disabledReason="maintenance",exported_service="nova-compute",hostname="cmp-1",id="11111111-1111-1111-1111-111111111111",zone="nova"}'
+        values: '0x1500'
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: NovaServiceDown
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: NovaServiceGroupDown
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: NovaServiceDisabled
+        exp_alerts:
+          - exp_labels:
+              adminState: disabled
+              disabledReason: maintenance
+              exported_service: nova-compute
+              hostname: cmp-1
+              id: 11111111-1111-1111-1111-111111111111
+              severity: P5
+              zone: nova
+            exp_annotations:
+              summary: "Nova: service disabled on cmp-1"
+              description: 'The nova-compute service on cmp-1 has been administratively disabled (adminState=disabled) for more than 24 hours. Normal behavior is for active services to have adminState="enabled".'
+              runbook_url: "https://vexxhost.github.io/atmosphere/admin/monitoring.html#novaservicedisabled"
 
   - interval: 1m
     input_series:

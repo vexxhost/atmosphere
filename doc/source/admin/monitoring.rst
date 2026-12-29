@@ -500,6 +500,104 @@ You can find more details about
 Alerts reference
 ****************
 
+``CinderAgentDisabled``
+=======================
+
+This P5 alert fires when a Cinder agent reports ``adminState`` other than
+``enabled`` for more than 24 hours. It tracks services left disabled after
+maintenance or decommissioning.
+
+**Likely root causes**
+
+- A Cinder service was disabled for maintenance and not re-enabled
+- A host is being drained or decommissioned
+- An operator disabled a failing backend to stop scheduling new volumes
+
+**Diagnostic and remediation steps**
+
+1. List Cinder services and check the disabled reason:
+
+   .. code-block:: console
+
+      openstack volume service list
+
+2. If maintenance is complete and the host is healthy, re-enable the service:
+
+   .. code-block:: console
+
+      openstack volume service set --enable <host> <binary>
+
+3. If the host has been decommissioned, remove the stale service entry.
+
+``CinderAgentDown``
+===================
+
+This P3 alert fires when an enabled Cinder agent
+(``adminState="enabled"``) reports ``openstack_cinder_agent_state`` not equal
+to ``1`` for more than 15 minutes. Disabled agents do not trigger this alert.
+When every enabled instance of the same service is down,
+``CinderAgentGroupDown`` suppresses this alert in Alertmanager.
+
+**Likely root causes**
+
+- The Cinder pod crashed, is restarting, or failed to schedule
+- Database or RabbitMQ connectivity issues interrupted heartbeats
+- Clock skew or node outage prevented timely heartbeat updates
+
+**Diagnostic and remediation steps**
+
+1. Check Cinder service status and pods:
+
+   .. code-block:: console
+
+      openstack volume service list
+      kubectl -n openstack get pods -l application=cinder -o wide
+
+2. Inspect logs on the affected pod for database, RabbitMQ, or driver errors:
+
+   .. code-block:: console
+
+      kubectl -n openstack logs <cinder-pod> --since=30m
+
+3. Verify whether the host is intentionally under maintenance. If so, disable
+   the service so it does not alert as down.
+
+``CinderAgentGroupDown``
+========================
+
+This P2 alert fires when every enabled instance of a Cinder service group
+(``exported_service``) reports ``openstack_cinder_agent_state`` equal to ``0``
+for more than 5 minutes. Single-replica restarts or flaps do not trigger this
+alert while at least one enabled instance remains up. While firing, it
+inhibits ``CinderAgentDown`` for the same ``exported_service``.
+
+**Likely root causes**
+
+- All pods for the Cinder service are crashed, evicted, or unschedulable
+- A shared dependency such as RabbitMQ or the database is unavailable
+- Control-plane network disruption prevents heartbeats from all replicas
+- The exporter cannot reach the Cinder database or reports stale timestamps
+
+**Diagnostic and remediation steps**
+
+1. Verify whether all replicas of the affected service are down:
+
+   .. code-block:: console
+
+      openstack volume service list --service <exported_service>
+      kubectl -n openstack get pods -l application=cinder -o wide
+
+2. Check exporter health and raw metrics in Prometheus:
+
+   .. code-block:: console
+
+      kubectl -n monitoring exec svc/kube-prometheus-stack-prometheus -- \
+        promtool query instant http://localhost:9090 \
+        'openstack_cinder_agent_state{exported_service="<exported_service>"}'
+
+3. Check RabbitMQ, Percona XtraDB, and control-plane node health, then inspect
+   recent pod events and logs to restore at least one healthy replica.
+
 ``CoreDNSCriticalErrorBudgetBurn``
 ==================================
 
@@ -1262,6 +1360,107 @@ VM workloads while preserving normal behavior elsewhere.
    compute scheduling changes. If normal memory runs out, move workloads,
    increase host capacity, or resolve memory leaks.
 
+``NeutronAgentDisabled``
+========================
+
+This P5 alert fires when a Neutron agent reports ``adminState`` other than
+``up`` or ``enabled`` for more than 24 hours. Both values are treated as
+enabled because ``openstack-exporter`` emits ``up``/``down`` while
+``openstack-database-exporter`` emits ``enabled``/``disabled``.
+
+**Likely root causes**
+
+- A Neutron agent was disabled for maintenance and not re-enabled
+- A host is being drained or decommissioned
+- An operator disabled a problematic agent
+
+**Diagnostic and remediation steps**
+
+1. List Neutron agents and inspect their admin state:
+
+   .. code-block:: console
+
+      openstack network agent list
+
+2. Re-enable the agent once maintenance is finished:
+
+   .. code-block:: console
+
+      openstack network agent set --enable <agent-id>
+
+3. Remove stale agent records for decommissioned nodes.
+
+``NeutronAgentDown``
+====================
+
+This P3 alert fires when an enabled Neutron agent
+(``adminState="up"`` or ``adminState="enabled"``) reports
+``openstack_neutron_agent_state`` not equal to ``1`` for more than 15 minutes.
+Disabled agents do not trigger this alert. When every enabled instance of the
+same service is down, ``NeutronAgentGroupDown`` suppresses this alert in
+Alertmanager.
+
+**Likely root causes**
+
+- The Neutron agent pod crashed, is restarting, or failed to schedule
+- Messaging, database, or OVN southbound connectivity issues stopped
+  heartbeats
+- Node outage or clock skew prevented timely heartbeat updates
+
+**Diagnostic and remediation steps**
+
+1. Check agent state and matching pods:
+
+   .. code-block:: console
+
+      openstack network agent list --agent-type <type>
+      kubectl -n openstack get pods -l application=neutron -o wide
+
+2. Inspect logs for the affected agent pod:
+
+   .. code-block:: console
+
+      kubectl -n openstack logs <neutron-agent-pod> --since=30m
+
+3. If the node is under planned maintenance, disable the agent until work
+   completes.
+
+``NeutronAgentGroupDown``
+=========================
+
+This P2 alert fires when every enabled instance of a Neutron agent group
+(``exported_service``) reports ``openstack_neutron_agent_state`` equal to
+``0`` for more than 5 minutes. Single-replica restarts or flaps do not trigger
+this alert while at least one enabled instance remains up. While firing, it
+inhibits ``NeutronAgentDown`` for the same ``exported_service``.
+
+**Likely root causes**
+
+- All pods for the Neutron agent binary are down or unschedulable
+- A shared dependency such as RabbitMQ, the database, or OVN is unavailable
+- Control-plane network issues interrupted heartbeats across all nodes
+- The exporter lost connectivity or is reporting stale heartbeat data
+
+**Diagnostic and remediation steps**
+
+1. Confirm which agents are down across the cluster:
+
+   .. code-block:: console
+
+      openstack network agent list
+      kubectl -n openstack get pods -l application=neutron -o wide
+
+2. Check raw agent metrics in Prometheus:
+
+   .. code-block:: console
+
+      kubectl -n monitoring exec svc/kube-prometheus-stack-prometheus -- \
+        promtool query instant http://localhost:9090 \
+        'openstack_neutron_agent_state{exported_service="<exported_service>"}'
+
+3. Verify RabbitMQ, database, and OVN health, and inspect pod events and logs
+   to restore the agent group.
+
 ``NginxIngressCriticalErrorBudgetBurn``
 =======================================
 
@@ -1716,6 +1915,103 @@ hours to establish a baseline and determine whether capacity work is needed.
    policy cannot block dynamically allocated OpenStack addresses. Longer-term
    EVPN ARP/ND suppression or routed host prefixes require complete,
    automatically maintained control-plane bindings.
+
+``NovaServiceDisabled``
+=======================
+
+This P5 alert fires when a Nova service reports ``adminState`` other than
+``enabled`` for more than 24 hours.
+
+**Likely root causes**
+
+- A Nova compute or control-plane service was disabled for maintenance and not
+  re-enabled
+- A compute node is being drained or decommissioned
+- A node was disabled automatically after repeated build failures
+
+**Diagnostic and remediation steps**
+
+1. List Nova services and review disabled reasons:
+
+   .. code-block:: console
+
+      openstack compute service list
+
+2. Re-enable the service once the host is healthy and ready for workloads:
+
+   .. code-block:: console
+
+      openstack compute service set --enable <host> <binary>
+
+3. Delete stale service records for permanently retired hosts.
+
+``NovaServiceDown``
+===================
+
+This P3 alert fires when an enabled Nova service (``adminState="enabled"``)
+reports ``openstack_nova_agent_state`` not equal to ``1`` for more than
+15 minutes. Disabled services do not trigger this alert. When every enabled
+instance of the same service is down, ``NovaServiceGroupDown`` suppresses this
+alert in Alertmanager.
+
+**Likely root causes**
+
+- The Nova pod or compute host service stopped or is restarting
+- Database or RabbitMQ connectivity issues interrupted heartbeats
+- Node failure or clock skew prevented timely status updates
+
+**Diagnostic and remediation steps**
+
+1. Check Nova service state and pods:
+
+   .. code-block:: console
+
+      openstack compute service list
+      kubectl -n openstack get pods -l application=nova -o wide
+
+2. Inspect logs for the affected pod:
+
+   .. code-block:: console
+
+      kubectl -n openstack logs <nova-pod> --since=30m
+
+3. Disable the service while performing planned host maintenance.
+
+``NovaServiceGroupDown``
+========================
+
+This P2 alert fires when every enabled instance of a Nova service group
+(``exported_service``) reports ``openstack_nova_agent_state`` equal to ``0``
+for more than 5 minutes. Single-replica restarts or flaps do not trigger this
+alert while at least one enabled instance remains up. While firing, it
+inhibits ``NovaServiceDown`` for the same ``exported_service``.
+
+**Likely root causes**
+
+- All replicas of the Nova service are stopped, crashed, or unschedulable
+- RabbitMQ or the Nova database is unavailable
+- Control-plane network issues interrupted heartbeats from all replicas
+- The exporter lost database access or is reporting stale state
+
+**Diagnostic and remediation steps**
+
+1. Verify whether all enabled instances of the service are down:
+
+   .. code-block:: console
+
+      openstack compute service list --service <exported_service>
+      kubectl -n openstack get pods -l application=nova -o wide
+
+2. Check raw Nova service metrics in Prometheus:
+
+   .. code-block:: console
+
+      kubectl -n monitoring exec svc/kube-prometheus-stack-prometheus -- \
+        promtool query instant http://localhost:9090 \
+        'openstack_nova_agent_state{exported_service="<exported_service>"}'
+
+3. Check RabbitMQ, Percona XtraDB, and control-plane node health, and restore
+   at least one healthy service instance.
 
 
 ``SmartctlDiskAttributeFailing``

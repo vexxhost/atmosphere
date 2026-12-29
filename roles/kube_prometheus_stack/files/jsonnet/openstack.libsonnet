@@ -20,38 +20,41 @@
         rules: [
           {
             alert: 'CinderAgentDisabled',
-            expr: 'openstack_cinder_agent_state{adminState!="enabled"} > 0',
+            expr: 'openstack_cinder_agent_state{adminState!="enabled"}',
             'for': '24h',
             labels: {
               severity: 'P5',
             },
             annotations: {
-              summary: 'Cinder agent disabled',
-              description: 'A Cinder agent has been administratively disabled for more than 24 hours.',
+              summary: 'Cinder: agent disabled on {{ $labels.hostname }}',
+              description: 'The {{ $labels.exported_service }} agent on {{ $labels.hostname }} has been administratively disabled (adminState={{ $labels.adminState }}) for more than 24 hours. Normal behavior is for active agents to have adminState="enabled".',
+              runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#cinderagentdisabled',
             },
           },
           {
             alert: 'CinderAgentDown',
-            expr: 'openstack_cinder_agent_state != 1',
+            expr: 'openstack_cinder_agent_state{adminState="enabled"} != 1',
             'for': '15m',
             labels: {
               severity: 'P3',
             },
             annotations: {
-              summary: 'Cinder agent down',
-              description: 'A Cinder agent has been down for more than 15 minutes.',
+              summary: 'Cinder: agent down on {{ $labels.hostname }}',
+              description: 'The enabled {{ $labels.exported_service }} agent on {{ $labels.hostname }} has reported openstack_cinder_agent_state={{ $value }} for more than 15 minutes. Normal behavior is 1 (up) for all enabled agents.',
+              runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#cinderagentdown',
             },
           },
           {
             alert: 'CinderAgentGroupDown',
-            expr: 'min by (exported_service) (openstack_cinder_agent_state) == 0',
+            expr: 'max by (exported_service) (openstack_cinder_agent_state{adminState="enabled"}) == 0',
             'for': '5m',
             labels: {
               severity: 'P2',
             },
             annotations: {
-              summary: 'Cinder agent group down',
-              description: 'All instances of a specific Cinder agent have been down for more than 5 minutes.',
+              summary: 'Cinder: all enabled {{ $labels.exported_service }} agents are down',
+              description: 'All enabled instances of {{ $labels.exported_service }} have reported openstack_cinder_agent_state=0 for more than 5 minutes (max state={{ $value }}). Normal behavior is at least one enabled instance reporting 1 (up).',
+              runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#cinderagentgroupdown',
             },
           },
           {
@@ -74,40 +77,43 @@
           [
             {
               alert: 'NeutronAgentDisabled',
-              expr: 'openstack_neutron_agent_state{adminState!="up"} > 0',
+              expr: 'openstack_neutron_agent_state{adminState!~"up|enabled"}',
               'for': '24h',
               labels: {
                 severity: 'P5',
               },
               annotations: {
-                summary: 'Neutron agent disabled',
-                description: 'A Neutron agent has been administratively disabled for more than 24 hours.',
+                summary: 'Neutron: agent disabled on {{ $labels.hostname }}',
+                description: 'The {{ $labels.exported_service }} agent on {{ $labels.hostname }} has been administratively disabled (adminState={{ $labels.adminState }}) for more than 24 hours. Normal behavior is for active agents to have adminState="up" or adminState="enabled".',
+                runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#neutronagentdisabled',
               },
             },
             {
               alert: 'NeutronAgentDown',
-              expr: 'openstack_neutron_agent_state != 1',
+              expr: 'openstack_neutron_agent_state{adminState=~"up|enabled"} != 1',
               'for': '15m',
               labels: {
                 severity: 'P3',
               },
               annotations: {
-                summary: 'Neutron agent down',
-                description: 'A Neutron agent has been down for more than 15 minutes.',
+                summary: 'Neutron: agent down on {{ $labels.hostname }}',
+                description: 'The enabled {{ $labels.exported_service }} agent on {{ $labels.hostname }} has reported openstack_neutron_agent_state={{ $value }} for more than 15 minutes. Normal behavior is 1 (up) for all enabled agents.',
+                runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#neutronagentdown',
               },
             },
             {
               alert: 'NeutronAgentGroupDown',
-              expr: 'min by (exported_service) (openstack_neutron_agent_state) == 0',
+              expr: 'max by (exported_service) (openstack_neutron_agent_state{adminState=~"up|enabled"}) == 0',
               'for': '5m',
               labels: {
                 severity: 'P2',
               },
               annotations: {
-                summary: 'Neutron agent group down',
-                description: 'All instances of a specific Neutron agent have been down for more than 5 minutes.',
+                summary: 'Neutron: all enabled {{ $labels.exported_service }} agents are down',
+                description: 'All enabled instances of {{ $labels.exported_service }} have reported openstack_neutron_agent_state=0 for more than 5 minutes (max state={{ $value }}). Normal behavior is at least one enabled instance reporting 1 (up).',
+                runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#neutronagentgroupdown',
               },
-            }
+            },
             {
               alert: 'NeutronNetworkOutOfIPs',
               annotations: {
@@ -160,38 +166,41 @@
         rules: [
           {
             alert: 'NovaServiceDisabled',
-            expr: 'openstack_nova_agent_state{adminState!="enabled"} > 0',
+            expr: 'openstack_nova_agent_state{adminState!="enabled"}',
             'for': '24h',
             labels: {
               severity: 'P5',
             },
             annotations: {
-              summary: 'Nova service disabled',
-              description: 'A Nova service has been administratively disabled for more than 24 hours.',
+              summary: 'Nova: service disabled on {{ $labels.hostname }}',
+              description: 'The {{ $labels.exported_service }} service on {{ $labels.hostname }} has been administratively disabled (adminState={{ $labels.adminState }}) for more than 24 hours. Normal behavior is for active services to have adminState="enabled".',
+              runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#novaservicedisabled',
             },
           },
           {
             alert: 'NovaServiceDown',
-            expr: 'openstack_nova_agent_state != 1',
+            expr: 'openstack_nova_agent_state{adminState="enabled"} != 1',
             'for': '15m',
             labels: {
               severity: 'P3',
             },
             annotations: {
-              summary: 'Nova service down',
-              description: 'A Nova service has been down for more than 15 minutes.',
+              summary: 'Nova: service down on {{ $labels.hostname }}',
+              description: 'The enabled {{ $labels.exported_service }} service on {{ $labels.hostname }} has reported openstack_nova_agent_state={{ $value }} for more than 15 minutes. Normal behavior is 1 (up) for all enabled services.',
+              runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#novaservicedown',
             },
           },
           {
             alert: 'NovaServiceGroupDown',
-            expr: 'sum by (exported_service) (openstack_nova_agent_state) == 0',
+            expr: 'max by (exported_service) (openstack_nova_agent_state{adminState="enabled"}) == 0',
             'for': '5m',
             labels: {
               severity: 'P2',
             },
             annotations: {
-              summary: 'Nova service group down',
-              description: 'All instances of a specific Nova service have been down for more than 5 minutes.',
+              summary: 'Nova: all enabled {{ $labels.exported_service }} services are down',
+              description: 'All enabled instances of {{ $labels.exported_service }} have reported openstack_nova_agent_state=0 for more than 5 minutes (max state={{ $value }}). Normal behavior is at least one enabled instance reporting 1 (up).',
+              runbook_url: 'https://vexxhost.github.io/atmosphere/admin/monitoring.html#novaservicegroupdown',
             },
           },
           {
