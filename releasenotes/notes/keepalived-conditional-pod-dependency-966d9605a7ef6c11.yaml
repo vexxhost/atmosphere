@@ -1,14 +1,6 @@
 ---
 fixes:
   - |
-    The Keepalived role now skips the ``dep_check`` init container by default
-    when ``keepalived_interface`` is not ``br-ex``, and omits the container
-    whenever ``keepalived_pod_dependency`` has no entries for the active
-    network backend. The ``DaemonSet`` task now uses JSON Merge Patch
-    (``merge_type: [merge]``) so upgrades and retries remove the stale
-    ``init`` container instead of keeping it under strategic merge patch.
-    This prevents a bootstrap deadlock on fresh installs where
-    ``keycloak_host`` and ingress DNS point to ``keepalived_vip`` on a
-    regular host interface before ``openvswitch``, ``ovn``, or ``neutron``
-    deploy. Existing ``br-ex`` deployments keep waiting for the same-node
-    network agent unless ``keepalived_pod_dependency`` is overridden.
+    Fixed fresh installs getting stuck when the Keepalived virtual IP uses a
+    regular network interface. By default, Keepalived now waits for the network
+    agent only when ``keepalived_interface`` is ``br-ex``.
