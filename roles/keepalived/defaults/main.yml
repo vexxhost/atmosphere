@@ -43,14 +43,50 @@ keepalived_vrid: 51
 
                                                                    # ]]]
 
-keepalived_pod_dependency:
-  openvswitch:
-    - requireSameNode: true
-      labels:
-        application: neutron
-        component: neutron-ovs-agent
-  ovn:
-    - requireSameNode: true
-      labels:
-        application: ovn
-        component: ovn-controller
+# .. envvar:: keepalived_pod_dependency [[[
+#
+# Pod dependencies checked by the ``dep_check`` init container before
+# starting Keepalived, keyed by ``atmosphere_network_backend``.
+# Defaults to waiting for the same-node network agent only when
+# ``keepalived_interface`` is ``br-ex`` so deployments using a regular host
+# interface do not deadlock waiting for SDN agents during bootstrap.
+# Set to ``{}`` (or ``[]`` for a backend) to disable the wait, or set it
+# explicitly when binding to a custom Open vSwitch bridge name.
+#
+# keepalived_pod_dependency:
+#   openvswitch:
+#     - requireSameNode: true
+#       labels:
+#         application: neutron
+#         component: neutron-ovs-agent
+#   ovn:
+#     - requireSameNode: true
+#       labels:
+#         application: ovn
+#         component: ovn-controller
+keepalived_pod_dependency: >-
+  {{
+    {
+      'openvswitch': [
+        {
+          'requireSameNode': true,
+          'labels': {
+            'application': 'neutron',
+            'component': 'neutron-ovs-agent',
+          },
+        },
+      ],
+      'ovn': [
+        {
+          'requireSameNode': true,
+          'labels': {
+            'application': 'ovn',
+            'component': 'ovn-controller',
+          },
+        },
+      ],
+    }
+    if keepalived_interface == 'br-ex'
+    else {}
+  }}
+# ]]]

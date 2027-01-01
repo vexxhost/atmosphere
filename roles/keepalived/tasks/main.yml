@@ -107,87 +107,109 @@
             name: keepalived
             namespace: openstack
 
-      - apiVersion: apps/v1
-        kind: DaemonSet
-        metadata:
-          name: keepalived
-          namespace: openstack
-        spec:
-          selector:
-            matchLabels:
+# Use JSON Merge Patch so omitting dep_check replaces initContainers instead
+# of keeping the stale init container under strategic merge patch.
+- name: Deploy DaemonSet
+  run_once: true
+  when: keepalived_enabled | bool
+  vars:
+    _keepalived_pod_dependencies: >-
+      {{
+        (keepalived_pod_dependency | default({}, true)).get(atmosphere_network_backend)
+        | default([], true)
+      }}
+    _keepalived_dep_check_containers:
+      - name: init
+        image: "{{ atmosphere_images['dep_check'] | vexxhost.kubernetes.docker_image('ref') }}"
+        env:
+          - name: NAMESPACE
+            valueFrom:
+              fieldRef:
+                apiVersion: v1
+                fieldPath: metadata.namespace
+          - name: POD_NAME
+            valueFrom:
+              fieldRef:
+                apiVersion: v1
+                fieldPath: metadata.name
+          - name: DEPENDENCY_POD_JSON
+            value: "{{ _keepalived_pod_dependencies | to_json }}"
+    _keepalived_wait_for_ip_container:
+      name: wait-for-ip
+      image: "{{ atmosphere_images['keepalived'] | vexxhost.kubernetes.docker_image('ref') }}"
+      command:
+        - /bin/wait-for-ip.sh
+      volumeMounts:
+        - mountPath: /bin/wait-for-ip.sh
+          mountPropagation: None
+          name: keepalived-bin
+          readOnly: true
+          subPath: wait-for-ip.sh
+  kubernetes.core.k8s:
+    state: present
+    merge_type:
+      - merge
+    definition:
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: keepalived
+        namespace: openstack
+      spec:
+        selector:
+          matchLabels:
+            application: keepalived
+        template:
+          metadata:
+            labels:
               application: keepalived
-          template:
-            metadata:
-              labels:
-                application: keepalived
-            spec:
-              automountServiceAccountToken: true
-              initContainers:
-                - name: init
-                  image: "{{ atmosphere_images['dep_check'] | vexxhost.kubernetes.docker_image('ref') }}"
-                  env:
-                    - name: NAMESPACE
-                      valueFrom:
-                        fieldRef:
-                          apiVersion: v1
-                          fieldPath: metadata.namespace
-                    - name: POD_NAME
-                      valueFrom:
-                        fieldRef:
-                          apiVersion: v1
-                          fieldPath: metadata.name
-                    - name: DEPENDENCY_POD_JSON
-                      value: "{{ keepalived_pod_dependency[atmosphere_network_backend] | to_json }}"
-                - name: wait-for-ip
-                  image: "{{ atmosphere_images['keepalived'] | vexxhost.kubernetes.docker_image('ref') }}"
-                  command:
-                    - /bin/wait-for-ip.sh
-                  volumeMounts:
-                    - mountPath: /bin/wait-for-ip.sh
-                      mountPropagation: None
-                      name: keepalived-bin
-                      readOnly: true
-                      subPath: wait-for-ip.sh
-              containers:
-                - name: keepalived
-                  image: "{{ atmosphere_images['keepalived'] | vexxhost.kubernetes.docker_image('ref') }}"
-                  command:
-                    - keepalived
-                    - -f
-                    - /etc/keepalived/keepalived.conf
-                    - --dont-fork
-                    - --log-console
-                    - --log-detail
-                    - --dump-conf
-                  resources:
-                    requests:
-                      cpu: 25m
-                      memory: 32Mi
-                    limits:
-                      memory: 128Mi
-                  securityContext:
-                    allowPrivilegeEscalation: true
-                    capabilities:
-                      add:
-                        - NET_ADMIN
-                        - NET_BROADCAST
-                        - NET_RAW
-                  volumeMounts:
-                    - mountPath: /etc/keepalived
-                      mountPropagation: None
-                      name: keepalived-etc
-                      readOnly: true
-              hostNetwork: true
-              nodeSelector:
-                openstack-control-plane: enabled
-              serviceAccountName: keepalived
-              volumes:
-                - name: keepalived-etc
-                  secret:
-                    optional: false
-                    secretName: keepalived-etc
-                - configMap:
-                    defaultMode: 0755 # noqa: yaml[octal-values]
-                    name: keepalived-bin
-                    optional: false
+          spec:
+            automountServiceAccountToken: true
+            initContainers: >-
+              {{
+                (_keepalived_dep_check_containers if _keepalived_pod_dependencies | length > 0 else [])
+                + [_keepalived_wait_for_ip_container]
+              }}
+            containers:
+              - name: keepalived
+                image: "{{ atmosphere_images['keepalived'] | vexxhost.kubernetes.docker_image('ref') }}"
+                command:
+                  - keepalived
+                  - -f
+                  - /etc/keepalived/keepalived.conf
+                  - --dont-fork
+                  - --log-console
+                  - --log-detail
+                  - --dump-conf
+                resources:
+                  requests:
+                    cpu: 25m
+                    memory: 32Mi
+                  limits:
+                    memory: 128Mi
+                securityContext:
+                  allowPrivilegeEscalation: true
+                  capabilities:
+                    add:
+                      - NET_ADMIN
+                      - NET_BROADCAST
+                      - NET_RAW
+                volumeMounts:
+                  - mountPath: /etc/keepalived
+                    mountPropagation: None
+                    name: keepalived-etc
+                    readOnly: true
+            hostNetwork: true
+            nodeSelector:
+              openstack-control-plane: enabled
+            serviceAccountName: keepalived
+            volumes:
+              - name: keepalived-etc
+                secret:
+                  optional: false
+                  secretName: keepalived-etc
+              - configMap:
+                  defaultMode: 0755 # noqa: yaml[octal-values]
                   name: keepalived-bin
+                  optional: false
+                name: keepalived-bin
