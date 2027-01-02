@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    Fixed Horizon project pages returning HTTP 500 errors after upgrades due to
+    stale cached Angular template preloads referencing entries missing from the
+    new release's django-compressor offline manifest. The default Django cache
+    key prefix is now versioned using the Horizon image reference, preventing
+    cached template fragments from being reused across Horizon image upgrades.
+    This avoids requiring manual cache cleanup or flushing the shared memcached
+    instance after an upgrade.
