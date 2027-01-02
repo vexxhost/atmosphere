@@ -1,0 +1,17 @@
+---
+features:
+  - |
+    The ``sysctl`` role now sets ``net.netfilter.nf_conntrack_max`` to 1048576 and
+    loads the ``nf_conntrack`` kernel module, including at boot. The kernel default
+    stops at 262,144 entries, even on very large servers, which is low for busy
+    network nodes. With the kernel datapath, Open vSwitch and OVN share that table
+    with the host.
+upgrade:
+  - |
+    ``kube-proxy`` also sets this limit when it starts. On hosts with more than 32
+    logical CPUs it sets a higher value, which the ``sysctl`` role lowers to
+    1048576 until ``kube-proxy`` restarts. Restart the ``kube-proxy`` DaemonSet
+    after running the role on these hosts. With Kubernetes 1.29 or later,
+    ``kube-proxy`` can also lower the limit on hosts with fewer than 32 logical
+    CPUs. See the troubleshooting guide for details. If you override ``sysctls``,
+    add the new entry to your list.

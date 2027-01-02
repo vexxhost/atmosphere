@@ -1,3 +1,20 @@
+# NOTE: The "net.netfilter" sysctl keys only exist once this module is loaded.
+- name: Load connection tracking kernel module
+  community.general.modprobe:
+    name: nf_conntrack
+    state: present
+
+# NOTE: systemd processes "modules-load.d" before it applies the sysctl values.
+#       Do not use "persistent" on the task above, since it comments out any
+#       "nf_conntrack" module options found in "/etc/modprobe.d".
+- name: Persist connection tracking kernel module
+  ansible.builtin.copy:
+    content: "nf_conntrack\n"
+    dest: /etc/modules-load.d/atmosphere-nf-conntrack.conf
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Configure sysctl values
   ansible.posix.sysctl:
     name: "{{ item.name }}"
