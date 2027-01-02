@@ -42,6 +42,59 @@ the repair command:
         --config-file /etc/neutron/plugins/ml2/ml2_conf.ini \
         --ovn-neutron_sync_mode repair
 
+**************************
+Host Networking
+**************************
+
+Connection Tracking Table is Full
+=================================
+
+When the connection tracking table of a host is full, the kernel drops packets
+for new connections and logs this message:
+
+.. code-block:: text
+
+    nf_conntrack: table full, dropping packet
+
+By default, the kernel sizes the limit of this table from the memory of the host
+and stops at 262,144 entries, even on very large 64-bit servers. With the kernel
+datapath, Open vSwitch and OVN track connections in the same table as the host.
+The ``sysctl`` role sets ``net.netfilter.nf_conntrack_max`` to 1048576 and loads
+the ``nf_conntrack`` kernel module at boot. Compare the number of entries with
+the limit on the affected host:
+
+.. code-block:: console
+
+    $ sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max
+
+The role also lowers a higher limit that you set by other means. To use a
+different value, override the ``sysctls`` variable. Your list replaces the default
+list, so include every value that you want the role to set, including
+``net.netfilter.nf_conntrack_max``.
+
+Where ``kube-proxy`` runs, it also sets this limit each time it starts. With the
+default settings, it calculates 32,768 entries for each logical CPU, with a
+minimum of 131,072:
+
+* Kubernetes 1.28 only raises the limit, so hosts with more than 32 logical CPUs
+  get a higher value from ``kube-proxy``.
+* Kubernetes 1.29 to 1.35 set the calculated value even when it is lower, so
+  hosts with fewer than 32 logical CPUs end up below 1048576.
+* Kubernetes 1.36 and later also lower the limit, and never calculate more than
+  1048576.
+
+The ``sysctl`` role, and anything else that reapplies ``/etc/sysctl.conf``, sets
+the limit back to 1048576 until ``kube-proxy`` starts again. To restore the value
+from ``kube-proxy``, restart it:
+
+.. code-block:: console
+
+    $ kubectl -n kube-system rollout restart daemonset/kube-proxy
+
+To stop ``kube-proxy`` from changing the limit, set ``conntrack.maxPerCore`` to
+``0`` in the ``kube-proxy`` ConfigMap in the ``kube-system`` namespace and restart
+the DaemonSet. Deployments where Cilium replaces ``kube-proxy`` don't need this.
+
 **********************
 Compute Service (Nova)
 **********************
