@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    Signing out of Horizon with single sign-on no longer ends on an HTTP 405
+    page. Horizon 2026.1 only accepts a POST on ``/auth/logout/``, so
+    ``LOGOUT_URL`` now points at Horizon itself and
+    ``WEBSSO_DEFAULT_REDIRECT_LOGOUT`` sends the browser through the Keystone
+    OpenID Connect logout back to the dashboard. The dashboard address is
+    added to the allowed Keystone logout redirects and to the Keycloak
+    client's post logout redirect URIs.
